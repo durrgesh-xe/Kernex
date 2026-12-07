@@ -147,7 +147,7 @@ fun AppLaunchSplash(
                 .pointerInput(Unit) { detectTapGestures(onPress = { skipRequested = true }) }
                 .background(
                     Brush.verticalGradient(
-                        listOf(veilBase.copy(alpha = 0.72f), veilBase.copy(alpha = 0.86f))
+                        listOf(veilBase.copy(alpha = 0.94f), veilBase.copy(alpha = 0.98f))
                     )
                 )
                 .background(

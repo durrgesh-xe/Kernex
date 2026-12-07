@@ -60,6 +60,16 @@ object GitHubManager {
         val noreplyEmail: String get() = "$id+$login@users.noreply.github.com"
     }
 
+    data class AccountSummary(
+        val login: String,
+        val active: Boolean,
+        val scopes: String? = null,
+        val tokenSource: String? = null,
+        val gitProtocol: String? = null,
+        val authProblem: String? = null,
+        val profile: Account? = null
+    )
+
     data class Repo(
         val fullName: String,
         val name: String,
@@ -97,6 +107,9 @@ object GitHubManager {
         /** Why the stored token doesn't work (expired, revoked…), from `gh auth status`. */
         val authProblem: String? = null,
         val account: Account? = null,
+        val accounts: List<AccountSummary> = emptyList(),
+        val projectBindings: Map<String, String> = emptyMap(),
+        val addingAccount: Boolean = false,
         val accountError: String? = null,
         val scopes: String? = null,
         val tokenSource: String? = null,
@@ -120,6 +133,9 @@ object GitHubManager {
     val state: StateFlow<State> = _state.asStateFlow()
 
     private lateinit var appContext: Context
+    private const val PREFS_NAME = "antigem_github_prefs"
+    private const val KEY_PROJECT_BINDINGS = "project_bindings_json"
+    private val accountProfiles = mutableMapOf<String, Account>()
     private var installJob: Job? = null
     private var loginJob: Job? = null
     private var reposJob: Job? = null
@@ -129,6 +145,38 @@ object GitHubManager {
     fun init(context: Context) {
         if (::appContext.isInitialized) return
         appContext = context.applicationContext
+        loadProjectBindings()
+    }
+
+    private fun loadProjectBindings() {
+        if (!::appContext.isInitialized) return
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_PROJECT_BINDINGS, null) ?: return
+        runCatching {
+            val obj = JSONObject(raw)
+            val map = mutableMapOf<String, String>()
+            obj.keys().forEach { key ->
+                val v = obj.optString(key).trim()
+                if (key.isNotBlank() && v.isNotBlank()) map[key] = v
+            }
+            _state.update { it.copy(projectBindings = map) }
+        }
+    }
+
+    private fun saveProjectBindings(map: Map<String, String>) {
+        if (!::appContext.isInitialized) return
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PROJECT_BINDINGS, obj.toString())
+            .apply()
+    }
+
+    fun getProjectAccount(projectPath: String?): String? {
+        if (projectPath.isNullOrBlank()) return null
+        val norm = projectPath.trimEnd('/')
+        return _state.value.projectBindings[norm] ?: _state.value.projectBindings[projectPath]
     }
 
     /** In server mode GitHub means the SERVER's gh and git: everything runs there, over the app's SSH connection. */
@@ -290,17 +338,36 @@ object GitHubManager {
         var tokenSource: String? = null
         var gitProtocol: String? = null
         var authProblem: String? = null
+        val parsedSummaries = mutableListOf<AccountSummary>()
         // `gh auth status --json` needs gh 2.57+; older versions just leave these empty
         runCatching {
-            val entry = JSONObject(value("STATUS").orEmpty()).optJSONObject("hosts")?.optJSONArray(HOST)
-                ?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } }
-                ?.let { list -> list.firstOrNull { it.optBoolean("active") } ?: list.firstOrNull() }
+            val arr = JSONObject(value("STATUS").orEmpty()).optJSONObject("hosts")?.optJSONArray(HOST)
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val login = o.optString("login").takeIf { it.isNotBlank() } ?: continue
+                    val active = o.optBoolean("active")
+                    val st = o.optString("state")
+                    val problem = if (st.isNotBlank() && st != "success") {
+                        o.optString("error").ifBlank { "The saved GitHub login no longer works ($st)." }
+                    } else null
+                    parsedSummaries += AccountSummary(
+                        login = login,
+                        active = active,
+                        scopes = o.optString("scopes").takeIf { it.isNotBlank() },
+                        tokenSource = o.optString("tokenSource").takeIf { it.isNotBlank() },
+                        gitProtocol = o.optString("gitProtocol").takeIf { it.isNotBlank() },
+                        authProblem = problem,
+                        profile = accountProfiles[login]
+                    )
+                }
+            }
+            val entry = parsedSummaries.firstOrNull { it.active } ?: parsedSummaries.firstOrNull()
             if (entry != null) {
-                scopes = entry.optString("scopes").takeIf { it.isNotBlank() }
-                tokenSource = entry.optString("tokenSource").takeIf { it.isNotBlank() }
-                gitProtocol = entry.optString("gitProtocol").takeIf { it.isNotBlank() }
-                val st = entry.optString("state")
-                if (st.isNotBlank() && st != "success") authProblem = entry.optString("error").ifBlank { "The saved GitHub login no longer works ($st)." }
+                scopes = entry.scopes
+                tokenSource = entry.tokenSource
+                gitProtocol = entry.gitProtocol
+                authProblem = entry.authProblem
             }
         }
         _state.update {
@@ -316,6 +383,7 @@ object GitHubManager {
                 tokenSource = tokenSource,
                 gitProtocol = gitProtocol,
                 authProblem = authProblem,
+                accounts = if (signedIn) parsedSummaries else emptyList(),
                 account = if (signedIn) it.account else null,
                 repos = if (signedIn) it.repos else emptyList(),
                 reposLoaded = signedIn && it.reposLoaded
@@ -323,6 +391,7 @@ object GitHubManager {
         }
         if (!signedIn) return emptyList()
         loadAccount()
+        loadAllAccountProfiles()
         return ensureGitReady()
     }
 
@@ -357,7 +426,48 @@ object GitHubManager {
             _state.update { it.copy(accountError = r.output.lineSequence().lastOrNull { l -> l.isNotBlank() } ?: L.github.manager.couldntLoadTheAccountExitExitcode(r.exitCode)) }
             return
         }
-        _state.update { it.copy(account = account, accountError = null) }
+        _state.update { s ->
+            accountProfiles[account.login] = account
+            val updatedAccounts = if (s.accounts.isEmpty()) {
+                listOf(
+                    AccountSummary(
+                        login = account.login,
+                        active = true,
+                        scopes = s.scopes,
+                        tokenSource = s.tokenSource,
+                        gitProtocol = s.gitProtocol,
+                        authProblem = s.authProblem,
+                        profile = account
+                    )
+                )
+            } else {
+                s.accounts.map { sum ->
+                    if (sum.login.equals(account.login, true)) sum.copy(profile = account) else sum
+                }
+            }
+            s.copy(account = account, accounts = updatedAccounts, accountError = null)
+        }
+    }
+
+    private suspend fun loadAllAccountProfiles() {
+        val current = _state.value.accounts
+        if (current.size <= 1) return
+        val updated = current.map { sum ->
+            if (sum.profile != null) {
+                sum
+            } else {
+                val r = shell("gh api ${q("users/${sum.login}")}", 20)
+                val prof = runCatching {
+                    val idx = r.output.indexOf('{')
+                    if (r.exitCode == 0 && idx >= 0) parseAccount(JSONObject(r.output.substring(idx))) else null
+                }.getOrNull()
+                if (prof != null) {
+                    accountProfiles[sum.login] = prof
+                    sum.copy(profile = prof)
+                } else sum
+            }
+        }
+        _state.update { it.copy(accounts = updated) }
     }
 
     private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
@@ -473,23 +583,121 @@ object GitHubManager {
         val setup = shell("gh auth setup-git -h $HOST", 30)
         val notes = refreshNow().filter { !it.startsWith("git now uses") }
         val account = _state.value.account
-        _state.update { it.copy(login = Login.Idle) }
+        _state.update { it.copy(login = Login.Idle, addingAccount = false) }
         if (setup.exitCode != 0) report(L.github.manager.signedInButGitSetupFailed(setup.output.take(300)), true)
         else report(L.github.manager.signedInAsLoginGitNow(account?.login ?: L.github.manager.githubUser, notes.joinToString("") { "; $it" }))
         loadRepos()
     }
 
+    fun beginAddAccount() {
+        _state.update { it.copy(addingAccount = true, login = Login.Idle, message = null) }
+    }
+
+    fun cancelAddAccount() {
+        cancelLogin()
+        _state.update { it.copy(addingAccount = false) }
+    }
+
+    fun switchAccount(login: String) = scope.launch {
+        switchAccountNow(login).fold(
+            onSuccess = {
+                report("Switched active GitHub account to @$login.")
+                loadRepos()
+            },
+            onFailure = { err ->
+                report(err.message ?: "Failed to switch GitHub account", true)
+            }
+        )
+    }
+
+    suspend fun switchAccountNow(login: String): Result<Account?> {
+        _state.update { it.copy(busy = "Switching to @$login…") }
+        val r = shell("gh auth switch -h $HOST -u ${q(login)} && gh auth setup-git -h $HOST", 30)
+        if (r.exitCode != 0) {
+            _state.update { it.copy(busy = null) }
+            return Result.failure(IllegalStateException(r.output.take(300).ifBlank { "gh auth switch failed (exit ${r.exitCode})" }))
+        }
+        _state.update { it.copy(busy = null, reposLoaded = false, repos = emptyList()) }
+        refreshNow()
+        return Result.success(_state.value.account)
+    }
+
+    fun bindProjectAccount(projectPath: String, login: String) = scope.launch {
+        _state.update { it.copy(busy = "Binding project to @$login…") }
+        val res = bindProjectAccountNow(projectPath, login)
+        _state.update { it.copy(busy = null) }
+        res.fold(
+            onSuccess = { report("Project linked to @$login for git commit & push.") },
+            onFailure = { report(it.message ?: "Could not bind project account", true) }
+        )
+    }
+
+    suspend fun bindProjectAccountNow(projectPath: String, login: String): Result<Unit> {
+        val norm = projectPath.trimEnd('/')
+        val summary = _state.value.accounts.firstOrNull { it.login.equals(login, true) }
+        val resolvedLogin = summary?.login ?: login
+        var prof = summary?.profile ?: accountProfiles[resolvedLogin]
+        if (prof == null) {
+            val r = shell("gh api ${q("users/$resolvedLogin")}", 20)
+            prof = runCatching {
+                val idx = r.output.indexOf('{')
+                if (r.exitCode == 0 && idx >= 0) parseAccount(JSONObject(r.output.substring(idx))) else null
+            }.getOrNull()
+            if (prof != null) accountProfiles[resolvedLogin] = prof
+        }
+        val commitName = prof?.name?.takeIf { it.isNotBlank() } ?: resolvedLogin
+        val commitEmail = prof?.email?.takeIf { it.isNotBlank() } ?: prof?.noreplyEmail ?: "$resolvedLogin@users.noreply.github.com"
+        val helperCmd = "!f() { echo username=x-access-token; echo password=\$(gh auth token -h $HOST -u ${q(resolvedLogin)}); }; f"
+        val script = """
+            cd ${q(norm)} || exit 3
+            if git rev-parse --git-dir >/dev/null 2>&1; then
+                git config --local user.name ${q(commitName)} &&
+                git config --local user.email ${q(commitEmail)} &&
+                git config --local --unset-all credential.https://github.com.helper 2>/dev/null;
+                git config --local --add credential.https://github.com.helper "" &&
+                git config --local --add credential.https://github.com.helper ${q(helperCmd)}
+            fi
+        """.trimIndent()
+        val r = shell(script, 20)
+        if (r.exitCode == 3) return Result.failure(IllegalArgumentException("Folder $projectPath does not exist."))
+        if (r.exitCode != 0) return Result.failure(IllegalStateException(r.output.take(300).ifBlank { "git config failed (exit ${r.exitCode})" }))
+        val updated = _state.value.projectBindings.toMutableMap().apply { put(norm, resolvedLogin) }
+        _state.update { it.copy(projectBindings = updated) }
+        saveProjectBindings(updated)
+        return Result.success(Unit)
+    }
+
+    fun unbindProjectAccount(projectPath: String) = scope.launch {
+        val norm = projectPath.trimEnd('/')
+        shell(
+            "cd ${q(norm)} 2>/dev/null && git rev-parse --git-dir >/dev/null 2>&1 && " +
+                "git config --local --unset-all credential.https://github.com.helper 2>/dev/null; true",
+            15
+        )
+        val updated = _state.value.projectBindings.toMutableMap().apply { remove(norm); remove(projectPath) }
+        _state.update { it.copy(projectBindings = updated) }
+        saveProjectBindings(updated)
+        report("Project now uses the active GitHub account.")
+    }
+
     fun dismissLoginError() = _state.update { if (it.login is Login.Failed) it.copy(login = Login.Idle) else it }
 
-    fun logout() {
-        val login = _state.value.account?.login
+    fun logout(targetLogin: String? = null) {
+        val login = targetLogin ?: _state.value.account?.login
         scope.launch {
             _state.update { it.copy(busy = L.github.manager.signingOut) }
             val r = shell("gh auth logout -h $HOST" + (login?.let { " -u ${q(it)}" } ?: ""), 30)
             _state.update { it.copy(busy = null, account = null, repos = emptyList(), reposLoaded = false) }
             refreshNow()
-            if (_state.value.signedIn) report(r.output.take(300).ifBlank { L.github.manager.signOutFailed }, true)
-            else report(L.github.manager.signedOutOfGithub)
+            val stillSignedInForTarget = login != null && _state.value.accounts.any { it.login.equals(login, true) }
+            if (stillSignedInForTarget || (login == null && _state.value.signedIn)) {
+                report(r.output.take(300).ifBlank { L.github.manager.signOutFailed }, true)
+            } else if (_state.value.signedIn) {
+                report("Signed out @$login. Active account: @${_state.value.account?.login}.")
+                loadRepos()
+            } else {
+                report(L.github.manager.signedOutOfGithub)
+            }
         }
     }
 
@@ -548,8 +756,19 @@ object GitHubManager {
         return _state.value
     }
 
-    /** The repository list, loading it when it isn't yet (or [reload]). */
-    suspend fun reposNow(reload: Boolean = false): Result<List<Repo>> {
+    /** The repository list, loading it when it isn't yet (or [reload]). When [account] is given, queries that account. */
+    suspend fun reposNow(reload: Boolean = false, account: String? = null): Result<List<Repo>> {
+        val target = account?.trim()?.takeIf { it.isNotBlank() }
+        val activeLogin = _state.value.account?.login
+        if (target != null && !target.equals(activeLogin, true)) {
+            val jq = ".[] | {full_name, name, owner: .owner.login, description, private, fork, archived, html_url, clone_url, pushed_at, stargazers_count, language}"
+            val cmd = "GH_TOKEN=\$(gh auth token -h $HOST -u ${q(target)}) gh api --paginate ${q("user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member")} --jq ${q(jq)}"
+            val r = shell(cmd, 120)
+            if (r.exitCode != 0) {
+                return Result.failure(IllegalStateException(r.output.lineSequence().lastOrNull { it.isNotBlank() } ?: "Couldn't load repositories for @$target"))
+            }
+            return runCatching { parseRepos(r.output) }
+        }
         if (reload || !_state.value.reposLoaded) {
             reposJob?.join()
             if (reload || !_state.value.reposLoaded) { loadRepos(); reposJob?.join() }
@@ -560,9 +779,13 @@ object GitHubManager {
 
     /**
      * Clones [url] into the home folder (in server mode: the server's, through the bridge), the same way the clone dialog
-     * does. Returns the new folder's path, or the end of the log as the error.
+     * does. When [account] is provided, switches to that account for cloning and binds the cloned repo to it.
      */
-    suspend fun cloneNow(context: Context, url: String, folder: String?): Result<String> {
+    suspend fun cloneNow(context: Context, url: String, folder: String?, account: String? = null): Result<String> {
+        val target = account?.trim()?.takeIf { it.isNotBlank() }
+        if (target != null && !target.equals(_state.value.account?.login, true)) {
+            switchAccountNow(target).onFailure { return Result.failure(it) }
+        }
         val log = mutableListOf<String>()
         var path: String? = null
         val sink: (String) -> Unit = { line ->
@@ -575,14 +798,20 @@ object GitHubManager {
             LocalEnvironmentManager.executeScriptLive(context, "git_clone", listOfNotNull(url, folder?.takeIf { it.isNotBlank() }), sink).exitCode
         }
         val p = path
-        return if (exit == 0 && p != null) Result.success(p)
-        else Result.failure(IllegalStateException(log.filter { !it.startsWith("=") }.takeLast(4).joinToString("\n").ifBlank { "git clone failed (exit $exit)" }))
+        if (exit == 0 && p != null) {
+            val bindLogin = target ?: _state.value.account?.login
+            if (bindLogin != null) {
+                bindProjectAccountNow(p, bindLogin)
+            }
+            return Result.success(p)
+        }
+        return Result.failure(IllegalStateException(log.filter { !it.startsWith("=") }.takeLast(4).joinToString("\n").ifBlank { "git clone failed (exit $exit)" }))
     }
 
     /**
      * Creates a repository on GitHub. With [sourceDir] the folder becomes its local copy: it is made a git repository if it
      * isn't one, gets the new repository as remote [remoteName], and its commits are pushed when [push] (a folder without
-     * commits is linked but not pushed). Returns a short report with the repository's URL.
+     * commits is linked but not pushed). When [account] is specified, uses that signed-in account and binds [sourceDir] to it.
      */
     suspend fun createRepoNow(
         name: String,
@@ -590,8 +819,14 @@ object GitHubManager {
         description: String?,
         sourceDir: String?,
         push: Boolean,
-        remoteName: String = "origin"
+        remoteName: String = "origin",
+        account: String? = null
     ): Result<String> {
+        val targetAccount = account?.trim()?.takeIf { it.isNotBlank() }
+        if (targetAccount != null && !targetAccount.equals(_state.value.account?.login, true)) {
+            switchAccountNow(targetAccount).onFailure { return Result.failure(it) }
+        }
+        val resolvedAccount = targetAccount ?: _state.value.account?.login
         val notes = mutableListOf<String>()
         val args = StringBuilder("gh repo create ${q(name)} ${if (private) "--private" else "--public"}")
         description?.takeIf { it.isNotBlank() }?.let { args.append(" --description ${q(it)}") }
@@ -609,6 +844,9 @@ object GitHubManager {
                 return Result.failure(IllegalStateException("$sourceDir already has a remote named $remoteName (${it.removePrefix("@@REMOTE ").trim()}). Pick another remote name, or remove it first."))
             }
             if ("@@INIT" in lines) notes += "made $sourceDir a git repository (branch main)"
+            if (resolvedAccount != null) {
+                bindProjectAccountNow(sourceDir, resolvedAccount)
+            }
             willPush = push && "@@COMMITS" in lines
             if (push && !willPush) notes += "nothing pushed yet: the folder has no commits (commit, then git push -u $remoteName HEAD)"
             args.append(" --source $dir --remote ${q(remoteName)}")
@@ -623,7 +861,8 @@ object GitHubManager {
         if (sourceDir != null) notes += "linked as remote $remoteName" + if (willPush) " and pushed" else ""
         loadRepos() // show it in the list
         return Result.success(
-            "Created ${if (private) "private" else "public"} repository ${url ?: name}." +
+            "Created ${if (private) "private" else "public"} repository ${url ?: name}" +
+                (resolvedAccount?.let { " under @$it" } ?: "") + "." +
                 (if (notes.isNotEmpty()) " " + notes.joinToString("; ").replaceFirstChar { it.uppercase() } + "." else "")
         )
     }

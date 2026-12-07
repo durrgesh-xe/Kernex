@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.daemon.ProjectItem
 import ai.antigem.data.github.GitHubManager
 import ai.antigem.data.github.GitHubManager.Login
@@ -55,8 +56,12 @@ fun GitHubScreen(cardBg: Color, cardBorder: BorderStroke, onOpenProject: (Projec
     LaunchedEffect(Unit) {
         GitHubManager.init(context)
         GitHubManager.refresh()
+        if (IdeDaemonManager.projects.value.isEmpty()) {
+            runCatching { IdeDaemonManager.loadProjects() }
+        }
     }
     val state by GitHubManager.state.collectAsState()
+    val projects by IdeDaemonManager.projects.collectAsState()
     var cloneUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.signedIn) {
@@ -86,8 +91,10 @@ fun GitHubScreen(cardBg: Color, cardBorder: BorderStroke, onOpenProject: (Projec
             state.ghInstalled == false || state.installing -> InstallCard(state, cardBg, cardBorder)
             !state.signedIn -> SignInCard(state, cardBg, cardBorder)
             else -> {
+                AccountsSwitcherCard(state, cardBg, cardBorder)
                 AccountCard(state, cardBg, cardBorder)
                 GitSetupCard(state, cardBg, cardBorder)
+                ProjectAccountsCard(state, projects, cardBg, cardBorder)
                 ReposCard(state, cardBg, cardBorder, onClone = { cloneUrl = it })
             }
         }
@@ -146,6 +153,7 @@ private fun GitHubStatusCard(state: GitHubManager.State, cardBg: Color, cardBord
                 Text(subtitle, fontSize = 12.sp, color = onSurfaceDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (GitHubManager.remote) Pill("SERVER", MaterialTheme.colorScheme.primary)
+                    if (state.accounts.size > 1) Pill("${state.accounts.size} ACCOUNTS", MaterialTheme.colorScheme.primary)
                     account?.plan?.let { Pill(it.uppercase(), QuotaGreen) }
                 }
             }
@@ -186,45 +194,229 @@ private fun InstallCard(state: GitHubManager.State, cardBg: Color, cardBorder: B
 
 @Composable
 private fun SignInCard(state: GitHubManager.State, cardBg: Color, cardBorder: BorderStroke) {
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     SearchableSetting(SettingsSection.GITHUB, L.settings.gitHub.signInToGithub, hint = L.settings.gitHub.signInWithYourBrowserGithub, keywords = "login token account") {
         StepCard(1, L.settings.gitHub.signInToGithub, null, cardBg, cardBorder) {
             state.ghVersion?.let { Hint(it) }
-            state.authProblem?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            when (val login = state.login) {
-                Login.Idle, is Login.Failed -> {
-                    Hint(L.settings.gitHub.signInWithYourBrowserGithub)
-                    if (login is Login.Failed) {
-                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f)) {
-                            Text(login.message, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            SignInFlowBody(state)
+        }
+    }
+}
+
+@Composable
+private fun SignInFlowBody(state: GitHubManager.State, onCancelAdd: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    state.authProblem?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    when (val login = state.login) {
+        Login.Idle, is Login.Failed -> {
+            Hint(L.settings.gitHub.signInWithYourBrowserGithub)
+            if (login is Login.Failed) {
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f)) {
+                    Text(login.message, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = GitHubManager::startBrowserLogin) {
+                    Icon(painterResource(R.drawable.sicon_login), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.signInWithBrowser)
+                }
+                if (onCancelAdd != null) {
+                    OutlinedButton(onClick = onCancelAdd) { Text(L.common.cancel) }
+                }
+            }
+            TokenLogin()
+        }
+        Login.Starting -> Busy(L.settings.gitHub.askingGithubForASignIn) { GitHubManager.cancelLogin() }
+        is Login.WaitingForBrowser -> {
+            Text(L.settings.gitHub.yourOneTimeCode, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)) {
+                Text(
+                    login.code, fontFamily = FontFamily.Monospace, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 4.sp, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+            Hint(L.settings.gitHub.n1TapTheButtonBelowThe)
+            Button(onClick = {
+                ai.antigem.data.security.SecretClipboard.copy(context, "GitHub code", login.code)
+                openUrl(context, login.url)
+            }, modifier = Modifier.fillMaxWidth()) {
+                Icon(painterResource(R.drawable.sicon_open_browser), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.copyCodeOpenGithub)
+            }
+            Busy(L.settings.gitHub.waitingForYouToApproveIn) { GitHubManager.cancelLogin() }
+        }
+        Login.Finishing -> Busy(L.settings.gitHub.finishingSignInAndSettingUp, onCancel = null)
+    }
+}
+
+@Composable
+private fun AccountsSwitcherCard(state: GitHubManager.State, cardBg: Color, cardBorder: BorderStroke) {
+    var logoutTarget by remember { mutableStateOf<String?>(null) }
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("GitHub accounts (${state.accounts.size})", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                    Text("Tap an account to switch active gh & git login, or add another.", fontSize = 11.5.sp, color = dim)
+                }
+                if (!state.addingAccount) {
+                    FilledTonalButton(
+                        enabled = state.busy == null,
+                        onClick = GitHubManager::beginAddAccount,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.sicon_user_add), null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add", fontSize = 12.5.sp)
+                    }
+                }
+            }
+
+            state.accounts.forEachIndexed { idx, item ->
+                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                val isActive = item.active || item.login.equals(state.account?.login, true)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = !isActive && state.busy == null, role = Role.Button) {
+                            GitHubManager.switchAccount(item.login)
+                        }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (item.profile?.avatarUrl != null) {
+                        AsyncImage(
+                            model = item.profile.avatarUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(item.login.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
-                    Button(onClick = GitHubManager::startBrowserLogin) {
-                        Icon(painterResource(R.drawable.sicon_login), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.signInWithBrowser)
-                    }
-                    TokenLogin()
-                }
-                Login.Starting -> Busy(L.settings.gitHub.askingGithubForASignIn) { GitHubManager.cancelLogin() }
-                is Login.WaitingForBrowser -> {
-                    Text(L.settings.gitHub.yourOneTimeCode, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                item.profile?.name?.takeIf { it.isNotBlank() } ?: "@${item.login}",
+                                fontSize = 13.5.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isActive) Pill("ACTIVE", QuotaGreen)
+                        }
                         Text(
-                            login.code, fontFamily = FontFamily.Monospace, fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                            letterSpacing = 4.sp, color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            "@${item.login}" + (item.authProblem?.let { " · $it" } ?: ""),
+                            fontSize = 11.5.sp,
+                            color = if (item.authProblem != null) MaterialTheme.colorScheme.error else dim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Hint(L.settings.gitHub.n1TapTheButtonBelowThe)
-                    Button(onClick = {
-                        ai.antigem.data.security.SecretClipboard.copy(context, "GitHub code", login.code)
-                        openUrl(context, login.url)
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(painterResource(R.drawable.sicon_open_browser), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.copyCodeOpenGithub)
+                    if (!isActive) {
+                        TextButton(
+                            enabled = state.busy == null,
+                            onClick = { GitHubManager.switchAccount(item.login) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) { Text("Switch", fontSize = 12.sp) }
                     }
-                    Busy(L.settings.gitHub.waitingForYouToApproveIn) { GitHubManager.cancelLogin() }
+                    IconButton(
+                        enabled = state.busy == null,
+                        onClick = { logoutTarget = item.login },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.sicon_close),
+                            contentDescription = L.common.signOut,
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
-                Login.Finishing -> Busy(L.settings.gitHub.finishingSignInAndSettingUp, onCancel = null)
+            }
+
+            if (state.addingAccount) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                Text("Add another GitHub account", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                SignInFlowBody(state, onCancelAdd = GitHubManager::cancelAddAccount)
+            }
+        }
+    }
+
+    logoutTarget?.let { targetLogin ->
+        AlertDialog(
+            onDismissRequest = { logoutTarget = null },
+            title = { Text("Sign out @$targetLogin?") },
+            text = { Text("Removes @$targetLogin from gh. Any other signed-in accounts stay connected.") },
+            confirmButton = {
+                TextButton(onClick = { logoutTarget = null; GitHubManager.logout(targetLogin) }) {
+                    Text(L.common.signOut, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { logoutTarget = null }) { Text(L.common.cancel) } }
+        )
+    }
+}
+
+@Composable
+private fun ProjectAccountsCard(
+    state: GitHubManager.State,
+    projects: List<ProjectItem>,
+    cardBg: Color,
+    cardBorder: BorderStroke
+) {
+    if (projects.isEmpty() || state.accounts.isEmpty()) return
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Project accounts", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Hint("Bind any project to a specific GitHub account so git commit & push always use that account, even when you switch active accounts.")
+            projects.forEachIndexed { idx, project ->
+                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                val bound = state.projectBindings[project.path.trimEnd('/')] ?: state.projectBindings[project.path]
+                var menuOpen by remember(project.path) { mutableStateOf(false) }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(project.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(project.path, fontSize = 11.sp, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box {
+                        OutlinedButton(
+                            enabled = state.busy == null,
+                            onClick = { menuOpen = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(bound?.let { "@$it" } ?: "Active (@${state.account?.login ?: "auto"})", fontSize = 12.sp)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Use active account") },
+                                onClick = {
+                                    menuOpen = false
+                                    GitHubManager.unbindProjectAccount(project.path)
+                                }
+                            )
+                            state.accounts.forEach { acc ->
+                                DropdownMenuItem(
+                                    text = { Text("@${acc.login}" + if (acc.login == bound) " ✓" else "") },
+                                    onClick = {
+                                        menuOpen = false
+                                        GitHubManager.bindProjectAccount(project.path, acc.login)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

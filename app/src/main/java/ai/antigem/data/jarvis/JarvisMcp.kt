@@ -354,30 +354,37 @@ object JarvisMcp {
             "Search text in the files of the active project (or another project). Returns file, line number and the line, paged.",
             listOf("query"), "query" to prop("string", "Text to find"),
             "project" to prop("string", "Project name or path (default: the active project)"), limit, offset))
-        // ---- GitHub (the gh login of Settings → GitHub; git uses it for github.com)
+        // ---- GitHub (the gh login of Settings → GitHub; git uses it for github.com; supports multiple accounts)
         put(tool("jarvis_github_status",
-            "The GitHub account the terminal's gh and git use: signed in or not, username, name, email, repository counts, " +
-                "whether git uses the login and git's commit identity. Says what to do when gh is missing or signed out.",
+            "All signed-in GitHub accounts in gh (active one + others), repository counts, whether git uses the login, " +
+                "git's commit identity, and any per-project bound accounts. Says what to do when gh is missing or signed out.",
             emptyList()))
+        put(tool("jarvis_github_switch_account",
+            "Switch the active GitHub account in gh (and optionally bind a project folder to that account for independent commit/push).",
+            listOf("account"), "account" to prop("string", "GitHub username (login) to activate"),
+            "project" to prop("string", "Optional project name, path, or \"active\" to bind to this account")))
         put(tool("jarvis_github_list_repos",
-            "The signed-in account's GitHub repositories (own, collaborator and organization ones), newest push first: full name, " +
+            "GitHub repositories for the active account (or a specific signed-in account), newest push first: full name, " +
                 "private or public, fork, description, language, last push and clone URL.",
             emptyList(), "query" to prop("string", "Part of a name, description or language"),
+            "account" to prop("string", "GitHub username (login) when multiple accounts are signed in"),
             "reload" to prop("boolean", "Load the list again from GitHub (default: the cached list)"), limit, offset))
         put(tool("jarvis_github_clone",
             "Clone a GitHub repository into the home folder (private ones too) and make it the active project. Give its name " +
                 "(\"notes\"), owner/name or a URL. Fails instead of overwriting when the folder exists.",
             listOf("repo"), "repo" to prop("string", "Repository name, owner/name or https URL"),
+            "account" to prop("string", "GitHub username (login) to clone with and bind to the cloned repo"),
             "folder" to prop("string", "Folder name in the home folder (default: the repository's name)"),
             "open" to prop("boolean", "Make it the active project (default true)"),
             "show_ide" to prop("boolean", "Also switch to the IDE screen (default false)")))
         put(tool("jarvis_github_create_repo",
-            "Create a new repository on the user's GitHub account (or owner/name for an organization). With project, that folder " +
-                "becomes its local copy (git init when needed, the repository added as remote origin) and its commits are pushed. " +
-                "Confirm public vs private with the user first unless they said it. Commit and later pushes are plain git commands; " +
-                "before any commit check git status and put build output, dependencies, secrets and local files in .gitignore.",
+            "Create a new repository on GitHub (or owner/name for an organization). With project, that folder " +
+                "becomes its local copy (git init when needed, bound to the chosen account, repository added as remote origin) and its commits are pushed. " +
+                "Confirm public vs private AND which GitHub account (when multiple accounts are signed in) with the user first unless they already specified them. " +
+                "Before any commit check git status and put build output, dependencies, secrets and local files in .gitignore.",
             listOf("name", "private"), "name" to prop("string", "Repository name, or owner/name"),
             "private" to prop("boolean", "true = private, false = public"),
+            "account" to prop("string", "GitHub username (login) to create under (required when >1 account is signed in)"),
             "description" to prop("string", "Short description"),
             "project" to prop("string", "Link this local folder: project name or path, or \"active\" for the active project"),
             "push" to prop("boolean", "Push the folder's commits right away (default true)"),
@@ -618,6 +625,7 @@ object JarvisMcp {
                 "jarvis_ide_close_file" -> ideCloseFile(args)
                 "jarvis_ide_get_open_files" -> json(openFilesJson())
                 "jarvis_github_status" -> githubStatus(context)
+                "jarvis_github_switch_account" -> githubSwitchAccount(context, args)
                 "jarvis_github_list_repos" -> githubListRepos(context, args)
                 "jarvis_github_clone" -> githubClone(context, args)
                 "jarvis_github_create_repo" -> githubCreateRepo(context, args)
@@ -685,6 +693,7 @@ object JarvisMcp {
         "jarvis_set_timer", "jarvis_cancel_timer" -> "Setting a timer"
         "jarvis_get_health" -> "Checking the system"
         "jarvis_github_status" -> "Checking GitHub"
+        "jarvis_github_switch_account" -> "Switching GitHub account"
         "jarvis_github_list_repos" -> "Looking at your repositories"
         "jarvis_github_clone" -> "Cloning ${args.optString("repo").substringAfterLast('/').removeSuffix(".git").take(30)}"
         "jarvis_github_create_repo" -> "Creating ${args.optString("name").take(30)} on GitHub"
@@ -1663,6 +1672,7 @@ object JarvisMcp {
             put("gh_installed", s.ghInstalled == true)
             s.ghVersion?.let { put("gh_version", it) }
             put("signed_in", s.signedIn)
+            put("account_count", s.accounts.size)
             s.authProblem?.let { put("problem", it) }
             s.account?.let { a ->
                 put("account", JSONObject().apply {
@@ -1675,6 +1685,24 @@ object JarvisMcp {
                     a.plan?.let { put("plan", it) }
                 })
             }
+            if (s.accounts.isNotEmpty()) {
+                put("accounts", JSONArray().apply {
+                    s.accounts.forEach { acc ->
+                        put(JSONObject().apply {
+                            put("login", acc.login)
+                            put("active", acc.active || acc.login.equals(s.account?.login, true))
+                            acc.profile?.name?.let { put("name", it) }
+                            acc.scopes?.let { put("scopes", it) }
+                            acc.authProblem?.let { put("problem", it) }
+                        })
+                    }
+                })
+            }
+            if (s.projectBindings.isNotEmpty()) {
+                put("project_bindings", JSONObject().apply {
+                    s.projectBindings.forEach { (path, login) -> put(path, login) }
+                })
+            }
             s.accountError?.let { put("account_error", it) }
             s.scopes?.let { put("token_scopes", it) }
             put("git_installed", s.gitInstalled)
@@ -1682,6 +1710,28 @@ object JarvisMcp {
             put("git_identity", if (s.gitUserName != null && s.gitUserEmail != null) "${s.gitUserName} <${s.gitUserEmail}>" else "not set")
             githubProblem(context)?.let { put("next_step", it) }
         })
+    }
+
+    private suspend fun githubSwitchAccount(context: Context, args: JSONObject): JSONObject {
+        githubProblem(context)?.let { return error(it) }
+        val wanted = args.optString("account").trim().removePrefix("@")
+        if (wanted.isEmpty()) return error("account is required")
+        val s = ai.antigem.data.github.GitHubManager.statusNow(context)
+        val matched = s.accounts.firstOrNull { it.login.equals(wanted, true) }?.login
+            ?: return error("Account @$wanted is not signed in. Signed-in accounts: ${s.accounts.joinToString { "@" + it.login }}")
+        ai.antigem.data.github.GitHubManager.switchAccountNow(matched)
+            .getOrElse { return error(it.message ?: "Failed to switch account") }
+        val projectArg = args.optString("project").trim()
+        val note = if (projectArg.isNotEmpty()) {
+            val dir = when {
+                projectArg.equals("active", true) -> IdeDaemonManager.activeProject.value?.path ?: return error("No project is active.")
+                else -> (findProject(projectArg) ?: return error("No project matches \"$projectArg\". Use jarvis_ide_list_projects.")).path
+            }
+            ai.antigem.data.github.GitHubManager.bindProjectAccountNow(dir, matched)
+                .getOrElse { return error("Switched account, but binding project failed: ${it.message}") }
+            " and bound $dir to @$matched"
+        } else ""
+        return text("Switched active GitHub account to @$matched$note.")
     }
 
     private fun repoJson(r: ai.antigem.data.github.GitHubManager.Repo) = JSONObject().apply {
@@ -1698,7 +1748,8 @@ object JarvisMcp {
 
     private suspend fun githubListRepos(context: Context, args: JSONObject): JSONObject {
         githubProblem(context)?.let { return error(it) }
-        val repos = ai.antigem.data.github.GitHubManager.reposNow(args.optBoolean("reload"))
+        val account = args.optString("account").trim().removePrefix("@").takeIf { it.isNotEmpty() }
+        val repos = ai.antigem.data.github.GitHubManager.reposNow(args.optBoolean("reload"), account = account)
             .getOrElse { return error(it.message ?: "Couldn't load repositories") }
         val q = args.optString("query").trim()
         val list = repos.filter {
@@ -1724,14 +1775,15 @@ object JarvisMcp {
         githubProblem(context)?.let { return error(it) }
         val wanted = args.optString("repo").trim()
         if (wanted.isEmpty()) return error("repo is required")
-        val repos = ai.antigem.data.github.GitHubManager.reposNow().getOrDefault(emptyList())
+        val account = args.optString("account").trim().removePrefix("@").takeIf { it.isNotEmpty() }
+        val repos = ai.antigem.data.github.GitHubManager.reposNow(account = account).getOrDefault(emptyList())
         val (url, repo) = findRepo(repos, wanted) ?: run {
             val close = repos.filter { it.name.contains(wanted.take(4), true) }.take(5).joinToString { it.fullName }
             return error("No repository matches \"$wanted\"." + (if (close.isNotEmpty()) " Close ones: $close." else "") + " Use jarvis_github_list_repos.")
         }
         val folder = args.optString("folder").trim().takeIf { it.isNotEmpty() }
         if (folder != null && !folder.matches(Regex("[A-Za-z0-9._-]+"))) return error("folder may only use letters, numbers, '.', '_' and '-'")
-        val path = ai.antigem.data.github.GitHubManager.cloneNow(context, url, folder)
+        val path = ai.antigem.data.github.GitHubManager.cloneNow(context, url, folder, account = account)
             .getOrElse { return error("Clone failed: ${it.message}") }
         val name = java.io.File(path).name
         if (args.optBoolean("open", true)) {
@@ -1746,6 +1798,16 @@ object JarvisMcp {
 
     private suspend fun githubCreateRepo(context: Context, args: JSONObject): JSONObject {
         githubProblem(context)?.let { return error(it) }
+        val s = ai.antigem.data.github.GitHubManager.statusNow(context)
+        val accountArg = args.optString("account").trim().removePrefix("@").takeIf { it.isNotEmpty() }
+        if (s.accounts.size > 1 && accountArg == null) {
+            val list = s.accounts.joinToString(", ") { "@${it.login}" }
+            return error("Multiple GitHub accounts are signed in ($list). Ask the user which account to create the repository under first, then pass account.")
+        }
+        val resolvedAccount = if (accountArg != null) {
+            s.accounts.firstOrNull { it.login.equals(accountArg, true) }?.login
+                ?: return error("Account @$accountArg is not signed in. Signed-in accounts: ${s.accounts.joinToString { "@" + it.login }}")
+        } else null
         val name = args.optString("name").trim().removeSuffix(".git")
         if (!name.matches(Regex("([A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+"))) return error("name may only use letters, numbers, '.', '_' and '-' (optionally owner/name)")
         if (!args.has("private")) return error("private is required: ask the user whether it should be private or public")
@@ -1763,7 +1825,8 @@ object JarvisMcp {
             description = args.optString("description").trim().takeIf { it.isNotEmpty() },
             sourceDir = dir,
             push = args.optBoolean("push", true),
-            remoteName = remote
+            remoteName = remote,
+            account = resolvedAccount
         )
         return result.fold({ text(it) }, { error("Couldn't create the repository: ${it.message}") })
     }

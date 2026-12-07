@@ -97,6 +97,11 @@ fun GitSourceControlView(
     var configIsGlobal by remember { mutableStateOf(false) }
     var isLoadingConfig by remember { mutableStateOf(false) }
 
+    val githubState by ai.antigem.data.github.GitHubManager.state.collectAsState()
+    val boundGithubAccount = activeProject?.path?.let {
+        githubState.projectBindings[it.trimEnd('/')] ?: githubState.projectBindings[it]
+    }
+
     // Error / Detailed Output Modal State
     var executionError by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -117,6 +122,7 @@ fun GitSourceControlView(
 
     // Initial load & Project switch
     LaunchedEffect(activeProject?.path) {
+        ai.antigem.data.github.GitHubManager.init(context)
         if (activeProject != null) {
             isLoading = true
             refreshGitData()
@@ -251,6 +257,22 @@ fun GitSourceControlView(
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
+
+                if (boundGithubAccount != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ClaudeTerracotta.copy(alpha = 0.12f),
+                        modifier = Modifier.padding(end = 4.dp)
+                    ) {
+                        Text(
+                            text = "@$boundGithubAccount",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ClaudeTerracotta,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
 
                 if (status?.isGitRepo != false) {
                     // Pull Button
@@ -915,6 +937,51 @@ fun GitSourceControlView(
                             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+
+                    if (githubState.accounts.isNotEmpty()) {
+                        var ghAccMenu by remember { mutableStateOf(false) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("GitHub Account", fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Account used for push/pull in this repo", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Box {
+                                OutlinedButton(
+                                    onClick = { ghAccMenu = true },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(boundGithubAccount?.let { "@$it" } ?: "Active (@${githubState.account?.login ?: "auto"})", fontSize = 11.5.sp)
+                                }
+                                DropdownMenu(expanded = ghAccMenu, onDismissRequest = { ghAccMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Use active account") },
+                                        onClick = {
+                                            ghAccMenu = false
+                                            activeProject?.path?.let { ai.antigem.data.github.GitHubManager.unbindProjectAccount(it) }
+                                        }
+                                    )
+                                    githubState.accounts.forEach { acc ->
+                                        DropdownMenuItem(
+                                            text = { Text("@${acc.login}" + if (acc.login == boundGithubAccount) " ✓" else "") },
+                                            onClick = {
+                                                ghAccMenu = false
+                                                val p = activeProject?.path ?: return@DropdownMenuItem
+                                                ai.antigem.data.github.GitHubManager.bindProjectAccount(p, acc.login)
+                                                acc.profile?.let { prof ->
+                                                    configUserName = prof.name?.takeIf { it.isNotBlank() } ?: acc.login
+                                                    configUserEmail = prof.email?.takeIf { it.isNotBlank() } ?: prof.noreplyEmail
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Global Checkbox

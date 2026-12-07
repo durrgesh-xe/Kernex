@@ -171,7 +171,14 @@ object GlobalContext {
         append("$h Asking the user\n")
         append("Request vague or ambiguous? Don't guess: ask with your question tool (e.g. AskUserQuestion), all at once, with a few options.\n\n")
         append("$h Node projects\n")
-        append("New projects: use pnpm (faster, less disk) unless the user says otherwise. Existing npm projects (package-lock.json) stay on npm.")
+        append("New projects: use pnpm (faster, less disk) unless the user says otherwise. Existing npm projects (package-lock.json) stay on npm.\n\n")
+        append("$h GitHub\n")
+        val ghAccounts = ai.antigem.data.github.GitHubManager.state.value.accounts
+        if (ghAccounts.size > 1) {
+            append("- Multiple GitHub accounts are signed in (${ghAccounts.joinToString(", ") { "@${it.login}" + if (it.active) " (active)" else "" }}).\n")
+        }
+        append("- Multiple GitHub accounts may be signed in (`gh auth status`). Before creating, publishing, or pushing a project to a new GitHub repo (or changing public/private visibility), if the user didn't specify both the GitHub account (when >1 account is signed in) and public/private visibility, ask them first with your question tool.\n")
+        append("- To keep projects on different accounts independent without breaking each other, use per-repo local git config (`user.name`, `user.email`, and local `credential.https://github.com.helper` calling `gh auth token -h github.com -u <login>`) or switch with `gh auth switch -u <login>`.")
     }.trimEnd()
 
     // ------------------------------------------------------------------ what goes where

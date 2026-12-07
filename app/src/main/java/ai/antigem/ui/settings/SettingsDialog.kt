@@ -1511,7 +1511,11 @@ private fun rememberGitHubRow(onNavigate: (SettingsSection) -> Unit): SettingsRo
     val gh by ai.antigem.data.github.GitHubManager.state.collectAsState()
     val c = ai.antigem.theme.AppColors
     val (value, color) = when {
-        gh.signedIn -> (gh.account?.login ?: L.common.signedIn) to QuotaGreen
+        gh.signedIn -> {
+            val activeLogin = gh.account?.login ?: gh.accounts.firstOrNull { it.active }?.login ?: L.common.signedIn
+            val extra = (gh.accounts.size - 1).coerceAtLeast(0)
+            (if (extra > 0) "$activeLogin (+$extra)" else activeLogin) to QuotaGreen
+        }
         gh.ghInstalled == false -> L.common.notInstalled to c.warning
         gh.ghInstalled == true -> L.settings.dialog.signedOut to null
         else -> null to null

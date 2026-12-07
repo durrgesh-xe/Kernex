@@ -59,6 +59,8 @@ fun GitCloneDialog(
     val github by ai.antigem.data.github.GitHubManager.state.collectAsState()
     val githubSignedIn = github.signedIn
     var showRepoPicker by remember { mutableStateOf(false) }
+    var selectedAccount by remember(github.account?.login) { mutableStateOf(github.account?.login) }
+    var accountMenuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         ai.antigem.data.github.GitHubManager.init(context)
         ai.antigem.data.github.GitHubManager.refreshIfStale()
@@ -97,6 +99,16 @@ fun GitCloneDialog(
             exitCode = null
             logs.clear()
             logs.add(L.components.gitClone.initializingGitClone)
+            val chosenAcc = selectedAccount?.takeIf { it.isNotBlank() }
+            if (chosenAcc != null && !chosenAcc.equals(github.account?.login, true)) {
+                logs.add("Switching gh account to @$chosenAcc…")
+                ai.antigem.data.github.GitHubManager.switchAccountNow(chosenAcc).onFailure { err ->
+                    logs.add("Account switch failed: ${err.message}")
+                    isRunning = false
+                    exitCode = 1
+                    return@launch
+                }
+            }
             var clonedPath: String? = null
             val args = listOf(trimmedUrl) + listOfNotNull(projectName.trim().takeIf { it.isNotEmpty() })
             val startedAt = System.currentTimeMillis()
@@ -132,6 +144,9 @@ fun GitCloneDialog(
             isRunning = false
             val path = clonedPath
             if (resultExit == 0 && path != null) {
+                if (chosenAcc != null) {
+                    ai.antigem.data.github.GitHubManager.bindProjectAccountNow(path, chosenAcc)
+                }
                 delay(800) // let the success line be seen before the chat comes back
                 onCloned(ProjectItem(File(path).name, path))
             }
@@ -239,11 +254,39 @@ fun GitCloneDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (githubSignedIn) {
-                        TextButton(onClick = {
-                            showRepoPicker = !showRepoPicker
-                            if (showRepoPicker && !github.reposLoaded) ai.antigem.data.github.GitHubManager.loadRepos()
-                        }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text(if (showRepoPicker) L.components.gitClone.hideMyGithubRepositories else L.components.gitClone.chooseFromMyGithubRepositories, fontSize = 12.5.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TextButton(onClick = {
+                                showRepoPicker = !showRepoPicker
+                                if (showRepoPicker && !github.reposLoaded) ai.antigem.data.github.GitHubManager.loadRepos()
+                            }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Text(if (showRepoPicker) L.components.gitClone.hideMyGithubRepositories else L.components.gitClone.chooseFromMyGithubRepositories, fontSize = 12.5.sp)
+                            }
+                            if (github.accounts.size > 1) {
+                                Box {
+                                    OutlinedButton(
+                                        onClick = { accountMenuOpen = true },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("@${selectedAccount ?: github.account?.login ?: "account"}", fontSize = 11.5.sp)
+                                    }
+                                    DropdownMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }) {
+                                        github.accounts.forEach { acc ->
+                                            DropdownMenuItem(
+                                                text = { Text("@${acc.login}" + if (acc.login == selectedAccount) " ✓" else "") },
+                                                onClick = {
+                                                    accountMenuOpen = false
+                                                    selectedAccount = acc.login
+                                                    ai.antigem.data.github.GitHubManager.switchAccount(acc.login)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if (showRepoPicker) {
                             GitHubRepoPicker(github) { url ->

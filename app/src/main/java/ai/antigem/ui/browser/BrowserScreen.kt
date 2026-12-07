@@ -19,6 +19,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -57,8 +59,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -142,8 +148,11 @@ fun BrowserScreen(
     var shouldSelectAllOnNextValueChange by remember { mutableStateOf(false) }
     var showTabOverview by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showCreateBrowserSheet by remember { mutableStateOf(false) }
+    var showBrowserSwitcher by remember { mutableStateOf(false) }
     var showClearDataConfirm by remember { mutableStateOf(false) }
     var showCdpEndpoint by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     var isControlsVisible by remember { mutableStateOf(true) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var footerHeightPx by remember { mutableFloatStateOf(0f) }
@@ -156,8 +165,9 @@ fun BrowserScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // Initialize speed dial shortcuts and typed history from storage
+    // Initialize browser profiles, speed dial shortcuts and typed history from storage
     LaunchedEffect(Unit) {
+        sessionManager.loadProfilesIfNeeded(context)
         sessionManager.loadShortcutsIfNeeded(context)
         sessionManager.loadHistoryIfNeeded(context)
     }
@@ -588,6 +598,10 @@ fun BrowserScreen(
                             onClick = {
                                 sessionManager.openUrl("about:blank", tabId = activeTabId, newTab = false)
                                 textFieldValue = TextFieldValue("")
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showBrowserSwitcher = true
                             }
                         )
 
@@ -827,6 +841,9 @@ fun BrowserScreen(
         BrowserMenuSheet(
             activeTab = activeTab,
             hasActivePage = hasActivePage,
+            activeProfile = sessionManager.activeProfile,
+            profileCount = sessionManager.profiles.size,
+            maxProfiles = BrowserSessionManager.MAX_BROWSER_PROFILES,
             onDismiss = { showMoreMenu = false },
             onNewTab = { addNewTab() },
             onReload = {
@@ -850,7 +867,60 @@ fun BrowserScreen(
             },
             onClearBrowsingData = { showClearDataConfirm = true },
             onAutomationEndpoint = { showCdpEndpoint = true },
-            onCloseBrowser = { onClose() }
+            onCloseBrowser = { onClose() },
+            onNewBrowser = { showCreateBrowserSheet = true }
+        )
+    }
+
+    if (showCreateBrowserSheet) {
+        CreateBrowserProfileSheet(
+            currentCount = sessionManager.profiles.size,
+            maxCount = BrowserSessionManager.MAX_BROWSER_PROFILES,
+            isMultiProfileSupported = sessionManager.isMultiProfileSupported,
+            onDismiss = { showCreateBrowserSheet = false },
+            onCreate = { name ->
+                val created = sessionManager.createProfile(context, name, switchToIt = true)
+                created.onSuccess { profile ->
+                    activeTabId = sessionManager.activeTabId
+                    val url = sessionManager.getActiveTab()?.url.orEmpty()
+                    textFieldValue = TextFieldValue(if (url == "about:blank") "" else url)
+                    showCreateBrowserSheet = false
+                    android.widget.Toast.makeText(context, "Switched to ${profile.name}", android.widget.Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(context, err.message ?: "Could not create browser", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+
+    if (showBrowserSwitcher) {
+        BrowserSwitcherSheet(
+            profiles = sessionManager.profiles,
+            activeProfileId = sessionManager.activeProfileId,
+            maxCount = BrowserSessionManager.MAX_BROWSER_PROFILES,
+            tabCountForProfile = { sessionManager.tabCountForProfile(it) },
+            onDismiss = { showBrowserSwitcher = false },
+            onSelectProfile = { profile ->
+                if (sessionManager.switchProfile(context, profile.id)) {
+                    activeTabId = sessionManager.activeTabId
+                    val url = sessionManager.getActiveTab()?.url.orEmpty()
+                    textFieldValue = TextFieldValue(if (url == "about:blank") "" else url)
+                }
+                showBrowserSwitcher = false
+            },
+            onRenameProfile = { profile, newName ->
+                sessionManager.renameProfile(context, profile.id, newName)
+            },
+            onDeleteProfile = { profile ->
+                sessionManager.deleteProfile(context, profile.id)
+                activeTabId = sessionManager.activeTabId
+                val url = sessionManager.getActiveTab()?.url.orEmpty()
+                textFieldValue = TextFieldValue(if (url == "about:blank") "" else url)
+            },
+            onNewBrowser = {
+                showBrowserSwitcher = false
+                showCreateBrowserSheet = true
+            }
         )
     }
 
@@ -922,11 +992,13 @@ private fun browserDisplayHost(url: String): String {
     return host.removePrefix("www.") + if (port > 0) ":$port" else ""
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BrowserBarIconButton(
     icon: Int,
     contentDescription: String?,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     size: androidx.compose.ui.unit.Dp = 48.dp,
     iconSize: androidx.compose.ui.unit.Dp = 24.dp,
@@ -937,7 +1009,18 @@ private fun BrowserBarIconButton(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick
+                    )
+                } else {
+                    Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -954,6 +1037,9 @@ private fun BrowserBarIconButton(
 private fun BrowserMenuSheet(
     activeTab: BrowserTab?,
     hasActivePage: Boolean,
+    activeProfile: BrowserSessionManager.BrowserProfile,
+    profileCount: Int,
+    maxProfiles: Int,
     onDismiss: () -> Unit,
     onNewTab: () -> Unit,
     onReload: () -> Unit,
@@ -962,7 +1048,8 @@ private fun BrowserMenuSheet(
     onClearTabCache: () -> Unit,
     onClearBrowsingData: () -> Unit,
     onAutomationEndpoint: () -> Unit,
-    onCloseBrowser: () -> Unit
+    onCloseBrowser: () -> Unit,
+    onNewBrowser: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -1037,7 +1124,13 @@ private fun BrowserMenuSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (hasActivePage) browserDisplayHost(url) else L.browser.screen.startPage,
+                        text = buildString {
+                            append(if (hasActivePage) browserDisplayHost(url) else L.browser.screen.startPage)
+                            if (profileCount > 1 || !activeProfile.isDefault) {
+                                append(" · ")
+                                append(activeProfile.name)
+                            }
+                        },
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1150,12 +1243,27 @@ private fun BrowserMenuSheet(
                 color = groupColor,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                BrowserMenuRow(
-                    icon = R.drawable.sicon_power,
-                    title = L.browser.screen.closeBrowser,
-                    tint = MaterialTheme.colorScheme.error,
-                    onClick = { closeThen(onCloseBrowser) }
-                )
+                Column {
+                    BrowserMenuRow(
+                        icon = R.drawable.sicon_power,
+                        title = L.browser.screen.closeBrowser,
+                        tint = MaterialTheme.colorScheme.error,
+                        onClick = { closeThen(onCloseBrowser) }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 60.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor
+                    )
+                    BrowserMenuRow(
+                        icon = R.drawable.sicon_add,
+                        title = "New browser",
+                        subtitle = if (profileCount >= maxProfiles) "Limit reached ($profileCount/$maxProfiles)" else "Isolated logins & tabs ($profileCount/$maxProfiles) · Hold Home to switch",
+                        tint = if (profileCount < maxProfiles) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                        enabled = profileCount < maxProfiles,
+                        onClick = { closeThen(onNewBrowser) }
+                    )
+                }
             }
         }
     }
@@ -1219,13 +1327,16 @@ private fun BrowserMenuRow(
     title: String,
     onClick: () -> Unit,
     subtitle: String? = null,
-    tint: Color? = null
+    tint: Color? = null,
+    enabled: Boolean = true
 ) {
-    val color = tint ?: MaterialTheme.colorScheme.onSurface
+    val color = (tint ?: MaterialTheme.colorScheme.onSurface).let {
+        if (enabled) it else it.copy(alpha = 0.45f)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1251,6 +1362,348 @@ private fun BrowserMenuRow(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateBrowserProfileSheet(
+    currentCount: Int,
+    maxCount: Int,
+    isMultiProfileSupported: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var name by remember { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(ClaudeTerracotta.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.sicon_add),
+                        contentDescription = null,
+                        tint = ClaudeTerracotta,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Create New Browser",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "$currentCount of $maxCount browsers used · Hold Home button anytime to switch",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (!isMultiProfileSupported) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f)
+                ) {
+                    Text(
+                        text = "System WebView on this device does not support isolated cookie profiles; tabs and history will still be separate.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { if (it.length <= 32) name = it },
+                label = { Text("Browser name") },
+                placeholder = { Text("e.g. GitHub Work, Personal, Testing") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = "Each browser keeps its own signed-in accounts, cookies, site storage, and tabs.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(L.common.cancel)
+                }
+                Button(
+                    onClick = { onCreate(name.trim()) },
+                    enabled = name.trim().isNotEmpty() && currentCount < maxCount,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
+                ) {
+                    Text("Create & Open")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowserSwitcherSheet(
+    profiles: List<BrowserSessionManager.BrowserProfile>,
+    activeProfileId: String,
+    maxCount: Int,
+    tabCountForProfile: (String) -> Int,
+    onDismiss: () -> Unit,
+    onSelectProfile: (BrowserSessionManager.BrowserProfile) -> Unit,
+    onRenameProfile: (BrowserSessionManager.BrowserProfile, String) -> Unit,
+    onDeleteProfile: (BrowserSessionManager.BrowserProfile) -> Unit,
+    onNewBrowser: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var renamingProfile by remember { mutableStateOf<BrowserSessionManager.BrowserProfile?>(null) }
+    var deletingProfile by remember { mutableStateOf<BrowserSessionManager.BrowserProfile?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Browsers",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${profiles.size}/$maxCount profiles · Separate logins & tabs",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (profiles.size < maxCount) {
+                    FilledTonalButton(
+                        onClick = onNewBrowser,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.sicon_add), contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("New")
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                profiles.forEach { profile ->
+                    val isActive = profile.id == activeProfileId
+                    val tabCount = tabCountForProfile(profile.id)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isActive) ClaudeTerracotta.copy(alpha = 0.14f) else ai.antigem.theme.AppColors.fill,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isActive) ClaudeTerracotta.copy(alpha = 0.45f) else ai.antigem.theme.AppColors.border.copy(alpha = 0.4f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(role = Role.Button) { onSelectProfile(profile) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isActive) ClaudeTerracotta.copy(alpha = 0.2f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = profile.name.take(1).uppercase(),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isActive) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = profile.name,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isActive) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = ClaudeTerracotta.copy(alpha = 0.18f)
+                                        ) {
+                                            Text(
+                                                text = "ACTIVE",
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ClaudeTerracotta,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "$tabCount ${if (tabCount == 1) "tab" else "tabs"}" + if (profile.isDefault) " · Default" else "",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = { renamingProfile = profile },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.sicon_edit),
+                                    contentDescription = "Rename",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            if (!profile.isDefault) {
+                                IconButton(
+                                    onClick = { deletingProfile = profile },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.sicon_delete),
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    renamingProfile?.let { target ->
+        var editedName by remember(target.id) { mutableStateOf(target.name) }
+        AlertDialog(
+            onDismissRequest = { renamingProfile = null },
+            title = { Text("Rename Browser") },
+            text = {
+                OutlinedTextField(
+                    value = editedName,
+                    onValueChange = { if (it.length <= 32) editedName = it },
+                    label = { Text("Browser name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = editedName.trim().isNotEmpty(),
+                    onClick = {
+                        onRenameProfile(target, editedName.trim())
+                        renamingProfile = null
+                    }
+                ) { Text(L.common.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingProfile = null }) { Text(L.common.cancel) }
+            }
+        )
+    }
+
+    deletingProfile?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingProfile = null },
+            title = { Text("Delete \"${target.name}\"?") },
+            text = { Text("This closes all tabs and removes cookies, logins, and storage saved in this browser profile.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProfile(target)
+                        deletingProfile = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text(L.common.remove) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingProfile = null }) { Text(L.common.cancel) }
+            }
+        )
     }
 }
 
@@ -1600,8 +2053,47 @@ private fun SpeedDialHomeView(
     }
 }
 
+private fun shortcutFaviconUrl(shortcut: BrowserSessionManager.SpeedDialShortcut): String? {
+    shortcut.iconUrl?.takeIf { it.isNotBlank() }?.let { return it }
+    val host = runCatching { android.net.Uri.parse(shortcut.url).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    return "https://www.google.com/s2/favicons?domain=${URLEncoder.encode(host, "UTF-8")}&sz=128"
+}
+
+@Composable
+private fun ShortcutFallbackIcon(shortcut: BrowserSessionManager.SpeedDialShortcut) {
+    val isGoogle = shortcut.title.equals("google", ignoreCase = true) || shortcut.url.contains("google.com", ignoreCase = true)
+    val isYouTube = shortcut.title.equals("youtube", ignoreCase = true) || shortcut.url.contains("youtube.com", ignoreCase = true)
+    when {
+        isGoogle -> {
+            Text(
+                text = "G",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF4285F4),
+                fontFamily = FontFamily.SansSerif
+            )
+        }
+        isYouTube -> {
+            Text(
+                text = "▶",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFFF0000)
+            )
+        }
+        else -> {
+            Text(
+                text = shortcut.title.take(1).uppercase(),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
 /**
- * Individual Speed Dial Circular Shortcut Item (with padded circle and clean typography)
+ * Individual Speed Dial Circular Shortcut Item (with padded circle and website favicon)
  */
 @Composable
 private fun ShortcutItemView(
@@ -1610,11 +2102,10 @@ private fun ShortcutItemView(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val context = LocalContext.current
     val circleBg = ai.antigem.theme.AppColors.fill
     val circleBorder = ai.antigem.theme.AppColors.border
-
-    val isGoogle = shortcut.title.equals("google", ignoreCase = true)
-    val isYouTube = shortcut.title.equals("youtube", ignoreCase = true)
+    val faviconUrl = remember(shortcut.id, shortcut.url, shortcut.iconUrl) { shortcutFaviconUrl(shortcut) }
 
     Column(
         modifier = Modifier
@@ -1624,7 +2115,7 @@ private fun ShortcutItemView(
                 onClick(label = L.common.open) { onClick(); true }
                 onLongClick(label = L.browser.screen.removeShortcut) { onLongClick(); true }
             }
-            .pointerInput(Unit) {
+            .pointerInput(shortcut.id) {
                 detectTapGestures(
                     onTap = { onClick() },
                     onLongPress = { onLongClick() }
@@ -1641,32 +2132,22 @@ private fun ShortcutItemView(
                 .clearAndSetSemantics { },
             contentAlignment = Alignment.Center
         ) {
-            when {
-                isGoogle -> {
-                    Text(
-                        text = "G",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF4285F4),
-                        fontFamily = FontFamily.SansSerif
-                    )
-                }
-                isYouTube -> {
-                    Text(
-                        text = "▶",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFF0000)
-                    )
-                }
-                else -> {
-                    Text(
-                        text = shortcut.title.take(1).uppercase(),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+            if (faviconUrl != null) {
+                SubcomposeAsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(faviconUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    loading = { ShortcutFallbackIcon(shortcut) },
+                    error = { ShortcutFallbackIcon(shortcut) },
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                )
+            } else {
+                ShortcutFallbackIcon(shortcut)
             }
         }
 
