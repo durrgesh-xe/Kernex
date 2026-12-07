@@ -92,25 +92,29 @@ val appVersionCode = ciVersionCode ?: appRelease.code
 val appVersionName = ciVersionName ?: appRelease.name
 val isBetaBuild = if (ciVersionName != null) ciVersionName.contains("beta", ignoreCase = true) else appRelease.isBeta
 
+abstract class SyncBridgeVersionTask : DefaultTask() {
+    @get:Input abstract val jsonText: Property<String>
+    @get:OutputFile abstract val outFile: RegularFileProperty
+
+    @TaskAction
+    fun sync() {
+        val out = outFile.get().asFile
+        out.parentFile.mkdirs()
+        out.writeText(jsonText.get())
+    }
+}
+
 // The IDE bridge (Go) reports the same version as the app: its build embeds a copy of version.json, refreshed here on
 // every Gradle build so the two can never differ and nobody has to remember it.
-val syncBridgeVersion by tasks.registering {
-    val outFile = rootProject.file("agy_ide_bridge/pkg/buildinfo/version.json")
-    inputs.property("versionCode", appVersionCode)
-    inputs.property("versionName", appVersionName)
-    inputs.file(versionFile)
-    outputs.file(outFile)
-    doLast {
-        outFile.parentFile.mkdirs()
-        if (ciVersionCode != null || ciVersionName != null) {
-            val safeName = appVersionName.replace("\"", "")
-            outFile.writeText(
-                """{"version_code":$appVersionCode,"version_name":"$safeName","min_supported_version_code":1,"changelog":["Kernex CI build"],"is_critical":false}""" + "\n"
-            )
-        } else {
-            versionFile.copyTo(outFile, overwrite = true)
-        }
+val syncBridgeVersion by tasks.registering(SyncBridgeVersionTask::class) {
+    val activeText = if (ciVersionCode != null || ciVersionName != null) {
+        val safeName = appVersionName.replace("\"", "")
+        """{"version_code":$appVersionCode,"version_name":"$safeName","min_supported_version_code":1,"changelog":["Kernex CI build"],"is_critical":false}""" + "\n"
+    } else {
+        versionFile.readText()
     }
+    jsonText.set(activeText)
+    outFile.set(rootProject.file("agy_ide_bridge/pkg/buildinfo/version.json"))
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(syncBridgeVersion) }
 
