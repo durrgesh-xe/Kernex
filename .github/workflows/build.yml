@@ -1,0 +1,166 @@
+name: Build Aixen APK
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Aixen (Universal ARM & ARM64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Parse version.json
+        id: version
+        run: |
+          VERSION_NAME=$(python3 scripts/release_version.py name)
+          CHANGELOG=$(python3 scripts/release_version.py changelog)
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VER="${GITHUB_REF#refs/tags/v}"
+            echo "version_name=${TAG_VER}" >> "$GITHUB_OUTPUT"
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+            echo "tag=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "changelog<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$CHANGELOG" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'agy_ide_bridge/go.mod'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Increase Gradle memory headroom
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"
+            echo "org.gradle.parallel=true"
+            echo "org.gradle.caching=true"
+          } >> ~/.gradle/gradle.properties
+
+      # Every build must be signed with the same key so updates install over each other.
+      # debug.keystore is restored from .github/signing/debug.keystore.b64 when no release
+      # signing secret is configured, never generated randomly.
+      - name: Prepare fixed signing keystore
+        env:
+          HAS_RELEASE_KEY: ${{ secrets.RELEASE_KEYSTORE_B64 != '' && secrets.STORE_PASSWORD != '' }}
+        run: |
+          set -e
+          B64=""
+          for f in .github/signing/debug.keystore.b64 signing/debug.keystore.b64; do
+            if [ -f "$f" ]; then B64="$f"; break; fi
+          done
+          if [ ! -f debug.keystore ] && [ -n "$B64" ]; then
+            base64 -d "$B64" > debug.keystore
+          fi
+          if [ ! -f debug.keystore ] && [ "$HAS_RELEASE_KEY" = "true" ]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null
+          fi
+          if [ ! -f debug.keystore ]; then
+            echo "::error::debug.keystore and .github/signing/debug.keystore.b64 are both missing."
+            exit 1
+          fi
+          keytool -list -keystore debug.keystore -storepass android | grep -E "androiddebugkey|SHA-256" || true
+
+      - name: Prepare release signing key (GitHub Secrets)
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'upload' }}
+        run: |
+          set -e
+          if [ -n "$RELEASE_KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ]; then
+            echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/aixen-release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/aixen-release.jks" >> "$GITHUB_ENV"
+            keytool -list -keystore "$RUNNER_TEMP/aixen-release.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | grep -E "SHA-256|Certificate fingerprint" || true
+          else
+            echo "::notice::RELEASE_KEYSTORE_B64 / STORE_PASSWORD secrets not set - signing with fixed debug.keystore."
+          fi
+
+      - name: Verify Android resources
+        run: |
+          set -e
+          DUPLICATES=$(find app/src/main/res/drawable* -maxdepth 1 -type f 2>/dev/null | sed 's#.*/##' | sort | uniq -d)
+          if [ -n "$DUPLICATES" ]; then
+            echo "::error::Duplicate drawable resource filenames detected:"
+            echo "$DUPLICATES"
+            exit 1
+          fi
+
+      - name: Build Universal ARM APK (arm64-v8a + armeabi-v7a)
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'upload' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.STORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -Pabi=arm64 -Pnetcap=bundle --stacktrace --no-daemon --console=plain
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/aixen-release.apk "release-assets/Aixen-${{ steps.version.outputs.version_name }}.apk"
+
+      - name: Build ARM64-only APK (arm64-v8a)
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'upload' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.STORE_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease -Pabi=arm64 -Parm64Only=true -Pnetcap=bundle --stacktrace --no-daemon --console=plain
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/aixen-arm64-release.apk "release-assets/Aixen-${{ steps.version.outputs.version_name }}-arm64.apk"
+          ls -lh release-assets
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aixen-${{ steps.version.outputs.version_name }}-apks
+          path: release-assets/*.apk
+          retention-days: 14
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Aixen ${{ steps.version.outputs.tag }}
+          body: ${{ steps.version.outputs.changelog }}
+          files: release-assets/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

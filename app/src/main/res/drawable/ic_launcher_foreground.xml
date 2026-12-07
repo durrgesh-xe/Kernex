@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Aixen "A" chevron + inner diamond spark in Sky Blue -> Pink gradient -->
+    <path
+        android:pathData="M54,24 L79,78 L68.5,78 L62.5,64.5 L45.5,64.5 L39.5,78 L29,78 Z M54,39 L48.5,55.5 L59.5,55.5 Z"
+        android:fillType="evenOdd">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="29"
+                android:startY="24"
+                android:endX="79"
+                android:endY="78"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF38BDF8" />
+                <item android:offset="0.5" android:color="#FF8B5CF6" />
+                <item android:offset="1.0" android:color="#FFEC4899" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Accent crossbar node -->
+    <path
+        android:pathData="M54,68 L59.5,74.5 L54,81 L48.5,74.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="48"
+                android:startY="68"
+                android:endX="60"
+                android:endY="81"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FFEC4899" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

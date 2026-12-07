@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="80dp"
+    android:viewportWidth="200"
+    android:viewportHeight="80">
+    <!-- Minimal geometric AIXEN wordmark -->
+    <!-- A -->
+    <path android:fillColor="#B8C4D8" android:fillType="evenOdd"
+        android:pathData="M42,50 L50,30 L53,30 L61,50 L57.5,50 L55.5,44.5 L47.5,44.5 L45.5,50 Z M51.5,35.5 L48.5,42 L54.5,42 Z" />
+    <!-- I -->
+    <path android:fillColor="#B8C4D8"
+        android:pathData="M69,30 L72.5,30 L72.5,50 L69,50 Z" />
+    <!-- X -->
+    <path android:fillColor="#B8C4D8"
+        android:pathData="M81,30 L85,30 L90,37.8 L95,30 L99,30 L92,40 L99.5,50 L95.5,50 L90,42.2 L84.5,50 L80.5,50 L88,40 Z" />
+    <!-- E -->
+    <path android:fillColor="#B8C4D8"
+        android:pathData="M107,30 L122,30 L122,33 L110.5,33 L110.5,38.5 L120,38.5 L120,41.5 L110.5,41.5 L110.5,47 L122,47 L122,50 L107,50 Z" />
+    <!-- N -->
+    <path android:fillColor="#B8C4D8"
+        android:pathData="M130,30 L133.5,30 L143.5,44 L143.5,30 L147,30 L147,50 L143.5,50 L133.5,36 L133.5,50 L130,50 Z" />
+</vector>
