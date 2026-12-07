@@ -217,12 +217,12 @@ android {
     }
 
     // Local ports differ per app so they can all run side by side: com.termux uses 1234/1235/8765,
-    // release (god.kaixen) 1236/1237/8767, debug (god.kaixdv, see androidComponents below) 1238/1239/8768
+    // ai.antigem uses 1236/1237/8767, Aixen release (god.kaixen) uses 1536/1537/8967, debug (god.kaixdv) 1538/1539/8968
     buildTypes {
         debug {
-            buildConfigField("int", "BRIDGE_PORT", "1238")
-            buildConfigField("int", "HUB_PORT", "1239")
-            buildConfigField("int", "BROWSER_MCP_PORT", "8768")
+            buildConfigField("int", "BRIDGE_PORT", "1538")
+            buildConfigField("int", "HUB_PORT", "1539")
+            buildConfigField("int", "BROWSER_MCP_PORT", "8968")
             // the Linux bridge for the Ubuntu chroot is packed (see hasChroot)
             buildConfigField("boolean", "HAS_CHROOT", "${hasChroot("debug")}")
             if (file("${rootDir}/debug.keystore").exists()) {
@@ -230,9 +230,9 @@ android {
             }
         }
         release {
-            buildConfigField("int", "BRIDGE_PORT", "1236")
-            buildConfigField("int", "HUB_PORT", "1237")
-            buildConfigField("int", "BROWSER_MCP_PORT", "8767")
+            buildConfigField("int", "BRIDGE_PORT", "1536")
+            buildConfigField("int", "HUB_PORT", "1537")
+            buildConfigField("int", "BROWSER_MCP_PORT", "8967")
             buildConfigField("boolean", "HAS_CHROOT", "${hasChroot("release")}")
             isMinifyEnabled = true
             isShrinkResources = true

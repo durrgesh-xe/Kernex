@@ -103,7 +103,11 @@ import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 import androidx.compose.ui.res.painterResource
 import ai.antigem.R
-import ai.antigem.design.glassPanelSurface
+import ai.antigem.design.ExpressiveShapeClock
+import ai.antigem.design.LocalExpressiveShapeEpoch
+import ai.antigem.design.m3PanelSurface
+import ai.antigem.design.panelBorderColor
+import ai.antigem.design.panelCardColor
 
 /**
  * The Settings pages. A new entry is found by Settings search on its own (title and subtitle). A new ROW on any page is
@@ -549,11 +553,7 @@ fun SettingsDialog(
                 SettingsSection.DSH_PAGE -> e.page?.let { p -> ai.antigem.ui.dsh.DshSettingsPage.entries.firstOrNull { it.name == p }?.let { dshPage = it } }
                 SettingsSection.PET_EDIT -> e.page?.let { petEditId = it }
                 SettingsSection.APPEARANCE, SettingsSection.THEMES -> {
-                    appearanceSubTab = when (e.page) {
-                        "sub:1" -> 1
-                        "sub:2" -> 2
-                        else -> 0
-                    }
+                    appearanceSubTab = if (e.page == "sub:1" || e.page == "sub:2") 1 else 0
                 }
                 else -> Unit
             }
@@ -583,12 +583,8 @@ fun SettingsDialog(
     val isDark = isAppInDarkTheme()
     val primaryText = if (isDark) ai.antigem.design.DarkTextPrimary else ai.antigem.design.LightTextPrimary
     val secondaryText = if (isDark) ai.antigem.design.DarkTextSecondary else ai.antigem.design.LightTextSecondary
-    val dashBorderColor = if (isDark) ai.antigem.design.AccentSkyBlue.copy(alpha = 0.22f) else ai.antigem.design.AccentSkyBlueStrong.copy(alpha = 0.20f)
-    val cardBg = if (ai.antigem.design.LocalLiquidGlass.current) {
-        if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.62f)
-    } else {
-        ai.antigem.theme.AppColors.card
-    }
+    val dashBorderColor = panelBorderColor(isDark)
+    val cardBg = panelCardColor(isDark, ai.antigem.design.AixenDesignState.glassBlurTransparency)
     val cardBorder = BorderStroke(1.dp, dashBorderColor)
     val dashboardTabs = remember(enabledAgents, claude, openCode, codex, dsh, isLocalToolsInstalled) {
         buildDashboardTabs(
@@ -603,31 +599,28 @@ fun SettingsDialog(
         )
     }
 
+    val shapeEpoch = remember { ExpressiveShapeClock.next() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalExpressiveShapeEpoch provides shapeEpoch) {
     ai.antigem.ui.components.ProvideBouncyOverscroll {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
+            .m3PanelSurface(
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                isDark = isDark,
+                transparency = ai.antigem.design.AixenDesignState.glassBlurTransparency,
+                borderWidth = 0.dp
+            )
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(top = 8.dp)
-                .glassPanelSurface(
-                    RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                    isDark,
-                    ai.antigem.design.AixenDesignState.glassBlurTransparency
-                )
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.imeAnimationTarget)
                 .then(if (searchOpen) Modifier.clearAndSetSemantics { } else Modifier)
         ) {
-            SettingsDashboardHandle(
-                modifier = Modifier.pointerInput(Unit) { detectTapGestures { leave(onDismiss) } },
-                isDark = isDark
-            )
             SettingsDashboardHeader(
                 isDark = isDark,
                 primaryText = primaryText,
@@ -760,8 +753,8 @@ fun SettingsDialog(
 
                     SettingsSection.THEMES, SettingsSection.APPEARANCE -> Column(modifier = Modifier.fillMaxSize()) {
                         ai.antigem.design.AixenFilterTabs(
-                            tabs = listOf("Appearance", "Liquid glass", "Background"),
-                            selectedIndex = appearanceSubTab,
+                            tabs = listOf("Appearance", "Background"),
+                            selectedIndex = appearanceSubTab.coerceIn(0, 1),
                             isDark = isDark,
                             onSelect = { appearanceSubTab = it },
                             modifier = Modifier
@@ -769,14 +762,7 @@ fun SettingsDialog(
                                 .padding(horizontal = 20.dp, vertical = 4.dp)
                         )
                         when (appearanceSubTab) {
-                            1 -> LiquidGlassTabContent(
-                                isDark = isDark,
-                                dashCardBg = cardBg,
-                                borderColor = dashBorderColor,
-                                primaryText = primaryText,
-                                secondaryText = secondaryText
-                            )
-                            2 -> BackgroundTabContent(
+                            1 -> BackgroundTabContent(
                                 isDark = isDark,
                                 dashCardBg = cardBg,
                                 borderColor = dashBorderColor,
@@ -1184,8 +1170,7 @@ fun SettingsDialog(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .pageWallpaper()
-                    .background(chatPartBackground())
+                    .background(ai.antigem.design.glassPanelColor(isDark, ai.antigem.design.AixenDesignState.glassBlurTransparency))
                     // touches stop here, not on the page underneath
                     .pointerInput(Unit) { detectTapGestures { } }
                     .statusBarsPadding()
@@ -1203,6 +1188,7 @@ fun SettingsDialog(
         }
     }
     } // ProvideBouncyOverscroll
+    } // LocalExpressiveShapeEpoch
 }
 
 /**

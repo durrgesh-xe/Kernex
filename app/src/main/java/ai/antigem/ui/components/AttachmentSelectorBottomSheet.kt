@@ -33,7 +33,7 @@ fun AttachmentSelectorBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
         tonalElevation = 0.dp,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)

@@ -354,8 +354,8 @@ private fun AllProvidersSheet(list: List<OpenCodeAuth.Integration>, onDismiss: (
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
             Text(L.opencode.providers.connectAProvider, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -445,8 +445,8 @@ private fun ProviderSignInSheet(backend: OpenCodeChatBackend, integ: OpenCodeAut
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 22.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {

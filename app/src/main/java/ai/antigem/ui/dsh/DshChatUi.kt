@@ -539,7 +539,7 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {

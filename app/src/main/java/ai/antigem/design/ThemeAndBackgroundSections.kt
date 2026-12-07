@@ -373,7 +373,7 @@ fun ThemePresetPreview(
 
 @Composable
 private fun BgSectionLabel(text: String, color: Color) {
-    Text(text = text, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = color, letterSpacing = 0.5.sp)
+    M3SectionHeader(title = text, titleColor = color, bottomPadding = 6.dp)
 }
 
 @Composable
@@ -435,8 +435,7 @@ fun BackgroundAnimationSettingsSection(
     }
 
     Spacer(Modifier.height(16.dp))
-    BgSectionLabel("BACKGROUND ANIMATION", secondaryText)
-    Spacer(Modifier.height(8.dp))
+    M3SectionHeader(title = "Background animation", isDark = isDark, titleColor = primaryText)
     BgSectionCard(cardBg, borderColor) {
         Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(18.dp)).background(if (isDark) Neutral.D0F172A else Neutral.F1F5F9)) {
             AnimatedBackground(type = active.type, parallax = active.parallax)
@@ -448,24 +447,32 @@ fun BackgroundAnimationSettingsSection(
         Text("Preview \u00b7 ${active.type.label}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = primaryText)
         Text("The animation that plays behind Aixen's screens", fontSize = 12.5.sp, color = secondaryText)
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BgChoiceChip("None", picked == BackgroundType.NONE, isDark, primaryText, { choose(BackgroundType.NONE) })
-            BgChoiceChip("Random", picked == BackgroundType.RANDOM, isDark, primaryText, { choose(BackgroundType.RANDOM) })
-        }
+        val modeChoices = listOf(BackgroundType.NONE to "None", BackgroundType.RANDOM to "Random")
+        M3ConnectedTabBar(
+            items = modeChoices,
+            selectedItem = modeChoices.firstOrNull { it.first == picked } ?: (picked to ""),
+            label = { it.second },
+            isDark = isDark,
+            borderColor = borderColor,
+            onSelect = { choose(it.first) }
+        )
         if (picked == BackgroundType.RANDOM) {
             Spacer(Modifier.height(14.dp))
             Text("Change background", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = primaryText)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                RandomInterval.entries.forEach { r ->
-                    BgChoiceChip(r.label, BackgroundAnimationSettings.randomInterval == r, isDark, primaryText, {
-                        if (BackgroundAnimationSettings.randomInterval != r) {
-                            RandomBackground.reroll()
-                            BackgroundAnimationSettings.setRandomInterval(r)
-                        }
-                    })
+            M3ConnectedTabBar(
+                items = RandomInterval.entries,
+                selectedItem = BackgroundAnimationSettings.randomInterval,
+                label = { it.label },
+                isDark = isDark,
+                borderColor = borderColor,
+                onSelect = { r ->
+                    if (BackgroundAnimationSettings.randomInterval != r) {
+                        RandomBackground.reroll()
+                        BackgroundAnimationSettings.setRandomInterval(r)
+                    }
                 }
-            }
+            )
         }
         if (active.event != null && active.type.isSeasonal) {
             Spacer(Modifier.height(12.dp))
@@ -477,44 +484,52 @@ fun BackgroundAnimationSettingsSection(
         }
     }
 
-    BackgroundGroup("CLICK EFFECTS \u00b7 TOUCH ANYWHERE", BackgroundType.CLICK_FX, picked, choose, cardBg, borderColor, primaryText, secondaryText)
-    BackgroundGroup("NEW", BackgroundType.FRESH, picked, choose, cardBg, borderColor, primaryText, secondaryText)
-    BackgroundGroup("GEOMETRY & GLOW", BgGeometric, picked, choose, cardBg, borderColor, primaryText, secondaryText)
-    BackgroundGroup("NATURE", BgNature, picked, choose, cardBg, borderColor, primaryText, secondaryText)
-    BackgroundGroup("SKY & STARS", BgSky, picked, choose, cardBg, borderColor, primaryText, secondaryText)
+    BackgroundGroup("Click effects \u00b7 Touch anywhere", BackgroundType.CLICK_FX, picked, choose, cardBg, borderColor, primaryText, secondaryText)
+    BackgroundGroup("New", BackgroundType.FRESH, picked, choose, cardBg, borderColor, primaryText, secondaryText)
+    BackgroundGroup("Geometry & glow", BgGeometric, picked, choose, cardBg, borderColor, primaryText, secondaryText)
+    BackgroundGroup("Nature", BgNature, picked, choose, cardBg, borderColor, primaryText, secondaryText)
+    BackgroundGroup("Sky & stars", BgSky, picked, choose, cardBg, borderColor, primaryText, secondaryText)
 
     Spacer(Modifier.height(20.dp))
-    BgSectionLabel("BEHAVIOR", secondaryText)
-    Spacer(Modifier.height(8.dp))
-    BgSectionCard(cardBg, borderColor) {
-        AixenSwitchRow(
-            title = "Parallax effect",
-            description = "Smooth background shifting when tilting the device",
-            checked = BackgroundAnimationSettings.parallax,
-            enabled = picked != BackgroundType.NONE,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            onChange = { BackgroundAnimationSettings.setParallax(it) }
-        )
-        Spacer(Modifier.height(10.dp)); HorizontalDivider(color = borderColor); Spacer(Modifier.height(10.dp))
-        AixenSwitchRow(
-            title = "Show over wallpaper",
-            description = "Also play the animation while Appearance is System (wallpaper colours)",
-            checked = BackgroundAnimationSettings.overWallpaper,
-            enabled = picked != BackgroundType.NONE,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            onChange = { BackgroundAnimationSettings.setOverWallpaper(it) }
-        )
-        Spacer(Modifier.height(10.dp)); HorizontalDivider(color = borderColor); Spacer(Modifier.height(10.dp))
-        AixenSwitchRow(
-            title = "Seasonal themes",
-            description = "Festive backgrounds during Diwali, Holi, Halloween, New Year and winter holidays",
-            checked = BackgroundAnimationSettings.seasonalThemes,
-            primaryText = primaryText,
-            secondaryText = secondaryText,
-            onChange = { BackgroundAnimationSettings.setSeasonalThemes(it) }
-        )
+    M3GroupedColumn(title = "Behavior", isDark = isDark, titleColor = primaryText) {
+        segment { pos ->
+            M3Segment(position = pos, isDark = isDark, offFill = cardBg, offBorderColor = borderColor) {
+                AixenSwitchRow(
+                    title = "Parallax effect",
+                    description = "Smooth background shifting when tilting the device",
+                    checked = BackgroundAnimationSettings.parallax,
+                    enabled = picked != BackgroundType.NONE,
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    onChange = { BackgroundAnimationSettings.setParallax(it) }
+                )
+            }
+        }
+        segment { pos ->
+            M3Segment(position = pos, isDark = isDark, offFill = cardBg, offBorderColor = borderColor) {
+                AixenSwitchRow(
+                    title = "Show over wallpaper",
+                    description = "Also play the animation while Appearance is System (wallpaper colours)",
+                    checked = BackgroundAnimationSettings.overWallpaper,
+                    enabled = picked != BackgroundType.NONE,
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    onChange = { BackgroundAnimationSettings.setOverWallpaper(it) }
+                )
+            }
+        }
+        segment { pos ->
+            M3Segment(position = pos, isDark = isDark, offFill = cardBg, offBorderColor = borderColor) {
+                AixenSwitchRow(
+                    title = "Seasonal themes",
+                    description = "Festive backgrounds during Diwali, Holi, Halloween, New Year and winter holidays",
+                    checked = BackgroundAnimationSettings.seasonalThemes,
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    onChange = { BackgroundAnimationSettings.setSeasonalThemes(it) }
+                )
+            }
+        }
     }
 }
 

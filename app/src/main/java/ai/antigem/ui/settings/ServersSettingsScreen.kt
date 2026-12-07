@@ -427,7 +427,7 @@ internal fun ServersSubScreen(
         androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = { showProfileMenu = false },
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
             tonalElevation = 0.dp,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         ) {

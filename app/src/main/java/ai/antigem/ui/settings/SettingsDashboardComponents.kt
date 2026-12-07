@@ -1,15 +1,12 @@
 package ai.antigem.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,20 +26,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,31 +52,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.R
 import ai.antigem.design.AccentGradient
-import ai.antigem.design.AccentPink
-import ai.antigem.design.AccentSkyBlue
-import ai.antigem.design.AccentSkyBlueStrong
 import ai.antigem.design.AixenDesignState
 import ai.antigem.design.AixenSlider
 import ai.antigem.design.AixenSwitchRow
 import ai.antigem.design.AppThemeVariant
 import ai.antigem.design.BackgroundAnimationSettingsSection
-import ai.antigem.design.DarkTextPrimary
-import ai.antigem.design.DarkTextSecondary
-import ai.antigem.design.LightTextPrimary
-import ai.antigem.design.LightTextSecondary
-import ai.antigem.design.LiquidGlassParams
-import ai.antigem.design.LiquidGlassPreview
-import ai.antigem.design.LocalLiquidGlass
-import ai.antigem.design.Neutral
+import ai.antigem.design.M3ConnectedScrollableTabRow
+import ai.antigem.design.M3ConnectedTabBar
+import ai.antigem.design.M3GroupedColumn
+import ai.antigem.design.M3IconBadge
+import ai.antigem.design.M3SectionHeader
+import ai.antigem.design.M3Segment
 import ai.antigem.design.SettingsShineSpinIcon
 import ai.antigem.design.SystemTonePanel
 import ai.antigem.design.ThemeGradientEditorPanel
 import ai.antigem.design.ThemeGradientPresets
 import ai.antigem.design.ThemePresetPreview
 import ai.antigem.design.bounceClick
-import ai.antigem.design.liquidGlassEdge
-import ai.antigem.design.liquidGlassOr
-import ai.antigem.design.liquidGlassSheenBrush
+import ai.antigem.design.expressiveIconShape
+import ai.antigem.design.panelCardColor
 import kotlin.math.roundToInt
 
 internal data class DashboardTabSpec(
@@ -196,25 +180,9 @@ internal fun buildDashboardTabs(
     addTab(SettingsSection.ABOUT)
 }
 
-@Composable
-internal fun SettingsDashboardHandle(modifier: Modifier = Modifier, isDark: Boolean) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(28.dp)
-            .then(modifier),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(44.dp)
-                .height(5.dp)
-                .clip(RoundedCornerShape(50))
-                .background(if (isDark) Color(0x80FFFFFF) else Color(0x99475569))
-        )
-    }
-}
-
+/**
+ * Full-screen Material 3 Expressive Settings top bar with rotating badge icon, search button, and close pill.
+ */
 @Composable
 internal fun SettingsDashboardHeader(
     isDark: Boolean,
@@ -227,40 +195,52 @@ internal fun SettingsDashboardHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         var iconSpinKey by remember { mutableIntStateOf(0) }
-        SettingsShineSpinIcon(
-            spinKey = iconSpinKey,
-            iconSize = 30.dp,
-            modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { iconSpinKey++ }
-            )
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "Settings Dashboard",
-            modifier = Modifier.weight(1f),
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
-            color = primaryText,
-            letterSpacing = (-0.3).sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        val searchShape = CircleShape
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .liquidGlassOr(searchShape, isDark, backdropBlur = false) {
-                    clip(searchShape)
-                        .background(if (isDark) Color(0x26FFFFFF) else Color(0x14000000))
-                        .border(1.dp, borderColor, searchShape)
-                }
+                .size(40.dp)
+                .clip(expressiveIconShape("header"))
+                .background(panelCardColor(isDark))
+                .border(1.dp, borderColor, expressiveIconShape("header"))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { iconSpinKey++ }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            SettingsShineSpinIcon(spinKey = iconSpinKey, iconSize = 24.dp)
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Settings",
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                color = primaryText,
+                letterSpacing = (-0.4).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Material 3 Expressive · Aixen",
+                fontSize = 11.5.sp,
+                color = primaryText.copy(alpha = 0.62f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        val searchShape = expressiveIconShape("search")
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(searchShape)
+                .background(panelCardColor(isDark))
+                .border(1.dp, borderColor, searchShape)
                 .bounceClick(onClick = onSearch),
             contentAlignment = Alignment.Center
         ) {
@@ -268,7 +248,7 @@ internal fun SettingsDashboardHeader(
                 painter = painterResource(R.drawable.sicon_search),
                 contentDescription = "Search settings",
                 tint = primaryText,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
@@ -276,9 +256,8 @@ internal fun SettingsDashboardHeader(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(AccentGradient)
-                .then(if (LocalLiquidGlass.current) Modifier.background(liquidGlassSheenBrush(isDark)) else Modifier)
                 .bounceClick(onClick = onDone)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -292,6 +271,9 @@ internal fun SettingsDashboardHeader(
     }
 }
 
+/**
+ * Connected Material 3 Expressive horizontal scrollable category strip.
+ */
 @Composable
 internal fun DashboardTabRow(
     tabs: List<DashboardTabSpec>,
@@ -303,75 +285,30 @@ internal fun DashboardTabRow(
     onSelect: (SettingsSection) -> Unit
 ) {
     val activeTop = topDashboardTabOf(selectedSection)
-    val listState = rememberLazyListState()
-    LaunchedEffect(activeTop, tabs.size) {
-        val index = tabs.indexOfFirst { it.section == activeTop }
-        if (index >= 0) {
-            val info = listState.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-            val fullyVisible = item != null &&
-                item.offset >= info.viewportStartOffset &&
-                item.offset + item.size <= info.viewportEndOffset
-            if (!fullyVisible) listState.animateScrollToItem((index - 1).coerceAtLeast(0))
-        }
-    }
-    val idleBg = if (isDark) Color(0x26FFFFFF) else Color(0x14000000)
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items(tabs, key = { it.section.name }) { tab ->
-            val isSelected = tab.section == activeTop
-            val shape = RoundedCornerShape(50)
-            Row(
-                modifier = Modifier
-                    .then(
-                        if (isSelected) {
-                            Modifier
-                                .clip(shape)
-                                .background(AccentGradient)
-                                .then(if (LocalLiquidGlass.current) Modifier.background(liquidGlassSheenBrush(isDark)) else Modifier)
-                                .liquidGlassEdge(shape, isDark)
-                        } else {
-                            Modifier.liquidGlassOr(shape, isDark, backdropBlur = false) {
-                                clip(shape).background(idleBg).border(1.dp, borderColor, shape)
-                            }
-                        }
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { onSelect(tab.section) }
-                    )
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(tab.iconRes),
-                    contentDescription = null,
-                    tint = if (isSelected) Color.White else secondaryText,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = tab.label,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isSelected) Color.White else primaryText,
-                    maxLines = 1
-                )
-            }
-        }
-    }
+    val selectedTab = tabs.firstOrNull { it.section == activeTop } ?: tabs.first()
+    M3ConnectedScrollableTabRow(
+        items = tabs,
+        selectedItem = selectedTab,
+        itemKey = { it.section.name },
+        label = { it.label },
+        isDark = isDark,
+        borderColor = borderColor,
+        icon = { tab, isSelected ->
+            Icon(
+                painter = painterResource(tab.iconRes),
+                contentDescription = null,
+                tint = if (isSelected) Color.White else secondaryText,
+                modifier = Modifier.size(17.dp)
+            )
+        },
+        onSelect = { onSelect(it.section) }
+    )
     Spacer(modifier = Modifier.height(10.dp))
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .height(1.5.dp)
+            .height(1.dp)
             .background(borderColor)
     )
 }
@@ -384,7 +321,7 @@ internal fun DashboardPageTitleBanner(
     isDark: Boolean,
     onBack: () -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(24.dp)
     val displayTitle = titleOverride ?: if (section == SettingsSection.APPEARANCE) "Appearance & Themes" else section.title
     Row(
         modifier = Modifier
@@ -392,15 +329,13 @@ internal fun DashboardPageTitleBanner(
             .padding(horizontal = 20.dp, vertical = 10.dp)
             .clip(shape)
             .background(AccentGradient)
-            .then(if (LocalLiquidGlass.current) Modifier.background(liquidGlassSheenBrush(isDark)) else Modifier)
-            .liquidGlassEdge(shape, isDark)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (canGoBack) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.22f))
                     .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
@@ -414,23 +349,16 @@ internal fun DashboardPageTitleBanner(
                     modifier = Modifier.size(17.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
         }
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.22f))
-                .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(iconForSection(section)),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(17.dp)
-            )
-        }
+        M3IconBadge(
+            iconRes = iconForSection(section),
+            isDark = isDark,
+            size = 34.dp,
+            iconSize = 18.dp,
+            tint = Color.White,
+            containerColor = Color.White.copy(alpha = 0.22f)
+        )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = displayTitle,
@@ -455,18 +383,10 @@ internal fun AppearanceDesignControlsBlock(
     onSetThemeMode: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val segmentedBg = if (isDark) Color(0x33FFFFFF) else Color(0x1A000000)
+    val segmentedBg = if (isDark) Color(0x28FFFFFF) else Color(0x12000000)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // SECTION 1: APP THEME PREVIEW CARDS (follow selected Light/Dark/System mode!)
-        Text(
-            text = "APP THEME",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = secondaryText,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+        M3SectionHeader(title = "App theme", isDark = isDark, titleColor = primaryText)
 
         var editingThemeId by remember { mutableStateOf<String?>(null) }
         val presetTheme = AppThemeVariant.DYNAMIC
@@ -543,73 +463,46 @@ internal fun AppearanceDesignControlsBlock(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // SECTION 2: INTERFACE APPEARANCE (Light Mode / Dark Mode / System + double-tap circle picker)
-        Text(
-            text = "INTERFACE APPEARANCE",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = secondaryText,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+        M3SectionHeader(title = "Interface appearance", isDark = isDark, titleColor = primaryText)
 
         var showSystemTonePicker by remember { mutableStateOf(false) }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(segmentedBg)
-                .border(1.dp, borderColor, RoundedCornerShape(22.dp))
-                .padding(4.dp)
-        ) {
-            val modes = listOf(
-                Triple("LIGHT", "Light Mode", R.drawable.sicon_sun),
-                Triple("DARK", "Dark Mode", R.drawable.sicon_moon),
-                Triple("SYSTEM", "System", R.drawable.sicon_smartphone)
-            )
-            modes.forEach { (modeKey, label, iconRes) ->
-                val isSelected = themeMode.equals(modeKey, ignoreCase = true)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (isSelected) AccentGradient else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
-                        .then(
-                            if (modeKey == "SYSTEM") {
-                                Modifier.pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onTap = { onSetThemeMode(modeKey) },
-                                        onDoubleTap = {
-                                            onSetThemeMode(modeKey)
-                                            showSystemTonePicker = true
-                                        }
-                                    )
-                                }
-                            } else {
-                                Modifier.clickable { onSetThemeMode(modeKey) }
-                            }
-                        )
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(iconRes),
-                            contentDescription = null,
-                            tint = if (isSelected) Color.White else secondaryText,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = label,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else secondaryText,
-                            maxLines = 1
-                        )
-                    }
+        val modes = listOf(
+            Triple("LIGHT", "Light Mode", R.drawable.sicon_sun),
+            Triple("DARK", "Dark Mode", R.drawable.sicon_moon),
+            Triple("SYSTEM", "System", R.drawable.sicon_smartphone)
+        )
+        val selectedMode = modes.firstOrNull { themeMode.equals(it.first, ignoreCase = true) } ?: modes.last()
+        M3ConnectedTabBar(
+            items = modes,
+            selectedItem = selectedMode,
+            label = { it.second },
+            isDark = isDark,
+            borderColor = borderColor,
+            idleBg = segmentedBg,
+            icon = { (_, _, iconRes), isSelected ->
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (isSelected) Color.White else secondaryText,
+                    modifier = Modifier.size(16.dp)
+                )
+            },
+            onSelect = { (modeKey, _, _) ->
+                if (modeKey == "SYSTEM" && themeMode.equals("SYSTEM", ignoreCase = true)) {
+                    showSystemTonePicker = !showSystemTonePicker
+                } else {
+                    onSetThemeMode(modeKey)
                 }
             }
+        )
+        if (themeMode.equals("SYSTEM", ignoreCase = true)) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Tap System again to customize wallpaper color tone",
+                fontSize = 11.sp,
+                color = secondaryText,
+                modifier = Modifier.clickable { showSystemTonePicker = !showSystemTonePicker }.padding(start = 4.dp)
+            )
         }
 
         AnimatedVisibility(
@@ -634,400 +527,137 @@ internal fun AppearanceDesignControlsBlock(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // SECTION 3: DISPLAY & FEEL (AMOLED Black Mode, Use System Font, Haptic Feedback)
-        Text(
-            text = "DISPLAY & FEEL",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = secondaryText,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(dashCardBg)
-                .border(1.dp, borderColor, RoundedCornerShape(24.dp))
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            Column {
-                val isAmoledAvailable = !themeMode.equals("LIGHT", ignoreCase = true)
-                AixenSwitchRow(
-                    title = "AMOLED Black Mode",
-                    description = if (isAmoledAvailable) "Pure pitch-black (#000000) background for OLED power saving" else "Available in Dark or System mode",
-                    checked = AixenDesignState.amoledBlackMode,
-                    enabled = isAmoledAvailable,
-                    primaryText = primaryText,
-                    secondaryText = secondaryText,
-                    onChange = { AixenDesignState.updateAmoledBlackMode(it) }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = borderColor)
-                Spacer(modifier = Modifier.height(10.dp))
-                AixenSwitchRow(
-                    title = "Use System Font",
-                    description = "Use device native typography across the interface",
-                    checked = AixenDesignState.useSystemFont,
-                    primaryText = primaryText,
-                    secondaryText = secondaryText,
-                    onChange = { AixenDesignState.updateUseSystemFont(it) }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = borderColor)
-                Spacer(modifier = Modifier.height(10.dp))
-                AixenSwitchRow(
-                    title = "Haptic Feedback",
-                    description = "Use subtle vibration feedback for key actions and interactions",
-                    checked = AixenDesignState.hapticFeedback,
-                    primaryText = primaryText,
-                    secondaryText = secondaryText,
-                    onChange = { AixenDesignState.updateHapticFeedback(it) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // SECTION 4: DISPLAY ZOOM & SCALE
-        Text(
-            text = "DISPLAY ZOOM & SCALE",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = secondaryText,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(dashCardBg)
-                .border(1.dp, borderColor, RoundedCornerShape(24.dp))
-                .padding(horizontal = 20.dp, vertical = 18.dp)
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Application Scale / Zoom",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryText
+        // Display & Feel (Material 3 Expressive segmented group)
+        val isAmoledAvailable = !themeMode.equals("LIGHT", ignoreCase = true)
+        M3GroupedColumn(title = "Display & feel", isDark = isDark, titleColor = primaryText) {
+            segment { pos ->
+                M3Segment(position = pos, isDark = isDark, offFill = dashCardBg, offBorderColor = borderColor) {
+                    AixenSwitchRow(
+                        title = "AMOLED Black Mode",
+                        description = if (isAmoledAvailable) "Pure pitch-black (#000000) background for OLED power saving" else "Available in Dark or System mode",
+                        checked = AixenDesignState.amoledBlackMode,
+                        enabled = isAmoledAvailable,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        onChange = { AixenDesignState.updateAmoledBlackMode(it) }
                     )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AccentGradient)
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "${AixenDesignState.appScale.roundToInt()}%",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                AixenSlider(
-                    value = AixenDesignState.appScale.coerceIn(1f, 100f),
-                    onValueChange = { AixenDesignState.updateAppScale(it) },
-                    valueRange = 1f..100f,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("1%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
-                    Text("100%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+            }
+            segment { pos ->
+                M3Segment(position = pos, isDark = isDark, offFill = dashCardBg, offBorderColor = borderColor) {
+                    AixenSwitchRow(
+                        title = "Use System Font",
+                        description = "Use device native typography across the interface",
+                        checked = AixenDesignState.useSystemFont,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        onChange = { AixenDesignState.updateUseSystemFont(it) }
+                    )
+                }
+            }
+            segment { pos ->
+                M3Segment(position = pos, isDark = isDark, offFill = dashCardBg, offBorderColor = borderColor) {
+                    AixenSwitchRow(
+                        title = "Haptic Feedback",
+                        description = "Use subtle vibration feedback for key actions and interactions",
+                        checked = AixenDesignState.hapticFeedback,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        onChange = { AixenDesignState.updateHapticFeedback(it) }
+                    )
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // SECTION 5: UI GLASS BLUR & OPACITY
-        Text(
-            text = "UI GLASS BLUR & OPACITY",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = secondaryText,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(dashCardBg)
-                .border(1.dp, borderColor, RoundedCornerShape(24.dp))
-                .padding(horizontal = 20.dp, vertical = 18.dp)
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("UI Glass Blur & Opacity", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = primaryText)
-                        Text("Controls buttons, menus, popups & panels", fontSize = 11.5.sp, color = secondaryText)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AccentGradient)
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
+        // Display Zoom & Scale + Sheet & Panel Transparency grouped as Material 3 Expressive segments
+        M3GroupedColumn(title = "Scale & transparency", isDark = isDark, titleColor = primaryText) {
+            segment { pos ->
+                M3Segment(position = pos, isDark = isDark, offFill = dashCardBg, offBorderColor = borderColor, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${AixenDesignState.glassBlurTransparency.roundToInt()}%",
-                            fontSize = 13.5.sp,
+                            text = "Application Scale / Zoom",
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = primaryText
                         )
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                AixenSlider(
-                    value = AixenDesignState.glassBlurTransparency.coerceIn(10f, 100f),
-                    onValueChange = { AixenDesignState.updateGlassBlurTransparency(it) },
-                    valueRange = 10f..100f,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("10%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
-                    Text("100%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // SECTION 6: MERGED CHAT WALLPAPER FROM ANTIGEM
-        ChatWallpaperCard(cardBg = dashCardBg)
-    }
-}
-
-@Composable
-internal fun LiquidGlassTabContent(
-    isDark: Boolean,
-    dashCardBg: Color,
-    borderColor: Color,
-    primaryText: Color,
-    secondaryText: Color
-) {
-    val gp = AixenDesignState.liquidGlassParams
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .navigationBarsPadding()
-    ) {
-        Text("LIQUID GLASS", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = secondaryText, letterSpacing = 0.5.sp)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(dashCardBg)
-                .border(1.dp, borderColor, RoundedCornerShape(24.dp))
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-        ) {
-            Column {
-                AixenSwitchRow(
-                    title = "Liquid Glass",
-                    description = "Frosted glassy effect: translucent blur, specular border, rounded surfaces",
-                    checked = AixenDesignState.liquidGlassMode,
-                    primaryText = primaryText,
-                    secondaryText = secondaryText,
-                    onChange = { AixenDesignState.updateLiquidGlassMode(it) }
-                )
-
-                AnimatedVisibility(
-                    visible = AixenDesignState.liquidGlassMode,
-                    enter = EnterTransition.None,
-                    exit = ExitTransition.None
-                ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = borderColor)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        AixenSwitchRow(
-                            title = "Liquid Glass Sliders & Switches",
-                            description = "Sliders and ON / OFF switches use liquid glass and your theme gradient",
-                            checked = AixenDesignState.liquidGlassControls,
-                            primaryText = primaryText,
-                            secondaryText = secondaryText,
-                            onChange = { AixenDesignState.updateLiquidGlassControls(it) }
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        LiquidGlassPreview()
-
-                        @Composable
-                        fun GlassSliderItem(
-                            title: String,
-                            description: String,
-                            value: Float,
-                            range: ClosedFloatingPointRange<Float>,
-                            signed: Boolean = false,
-                            onChange: (Float) -> Unit
-                        ) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = borderColor)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(text = title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = primaryText)
-                                    Text(text = description, fontSize = 11.5.sp, color = secondaryText)
-                                }
-                                val shown = value.roundToInt()
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(AccentGradient)
-                                        .padding(horizontal = 14.dp, vertical = 5.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = (if (signed && shown > 0) "+" else "") + "$shown%",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            AixenSlider(
-                                value = value.coerceIn(range.start, range.endInclusive),
-                                onValueChange = onChange,
-                                valueRange = range,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = AccentPink,
-                                    activeTrackColor = AccentSkyBlue
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${range.start.roundToInt()}%", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
-                                Text("${range.endInclusive.roundToInt()}%", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
-                            }
-                        }
-
-                        @Composable
-                        fun GlassSwitchItem(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = borderColor)
-                            Spacer(modifier = Modifier.height(10.dp))
-                            AixenSwitchRow(title, description, checked, primaryText = primaryText, secondaryText = secondaryText, onChange = onChange)
-                        }
-
-                        GlassSliderItem("Opacity", "Strength of the blurred backdrop behind the glass", gp.opacity, 0f..100f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(opacity = it))
-                        }
-                        GlassSliderItem("Blur", "How frosted the glass looks", gp.blur, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(blur = it))
-                        }
-                        GlassSliderItem("Tint Opacity", "Colour wash on top of the glass", gp.tint, 0f..100f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(tint = it))
-                        }
-                        GlassSliderItem("Refraction Height", "How far from the edge the glass bends", gp.refractionHeight, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(refractionHeight = it))
-                        }
-                        GlassSliderItem("Refraction Amount", "How strongly the edge bends", gp.refractionAmount, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(refractionAmount = it))
-                        }
-                        GlassSwitchItem("Depth Effect", "Adds depth shading to the bent edge", gp.depthEffect) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(depthEffect = it))
-                        }
-                        GlassSwitchItem("Chromatic Aberration", "Slight colour fringe at the glass edge", gp.chromaticAberration) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(chromaticAberration = it))
-                        }
-                        GlassSwitchItem("Vibrancy", "Boosts the colours seen through the glass", gp.vibrancy) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(vibrancy = it))
-                        }
-                        GlassSliderItem("Saturation", "Colour intensity behind the glass", gp.saturation, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(saturation = it))
-                        }
-                        GlassSliderItem("Brightness", "Lighter or darker glass", gp.brightness, -100f..100f, signed = true) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(brightness = it))
-                        }
-                        GlassSliderItem("Contrast", "Difference between light and dark behind the glass", gp.contrast, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(contrast = it))
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = borderColor)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Highlight Style", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = primaryText)
-                        Text("Look of the specular glass border", fontSize = 11.5.sp, color = secondaryText)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Component", "Default", "Ambient", "Plain").forEachIndexed { index, label ->
-                                val selected = gp.highlightStyle == index
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .then(if (selected) Modifier.background(AccentGradient) else Modifier.border(1.dp, borderColor, RoundedCornerShape(14.dp)))
-                                        .clickable { AixenDesignState.updateLiquidGlassParams(gp.copy(highlightStyle = index)) }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) Color.White else secondaryText,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        GlassSliderItem("Highlight Strength", "Brightness of the border light", gp.highlightStrength, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(highlightStrength = it))
-                        }
-                        GlassSliderItem("Highlight Width", "Thickness of the border", gp.highlightWidth, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(highlightWidth = it))
-                        }
-                        GlassSliderItem("Highlight Blur", "Softness / glow of the border", gp.highlightBlur, 0f..200f) {
-                            AixenDesignState.updateLiquidGlassParams(gp.copy(highlightBlur = it))
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = borderColor)
-                        Spacer(modifier = Modifier.height(12.dp))
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(1.dp, borderColor, RoundedCornerShape(16.dp))
-                                .clickable { AixenDesignState.updateLiquidGlassParams(LiquidGlassParams()) }
-                                .padding(vertical = 12.dp),
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AccentGradient)
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Reset Liquid Glass options", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = primaryText)
+                            Text(
+                                text = "${AixenDesignState.appScale.roundToInt()}%",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
                         }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AixenSlider(
+                        value = AixenDesignState.appScale.coerceIn(1f, 100f),
+                        onValueChange = { AixenDesignState.updateAppScale(it) },
+                        valueRange = 1f..100f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("1%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+                        Text("100%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+                    }
+                }
+            }
+            segment { pos ->
+                M3Segment(position = pos, isDark = isDark, offFill = dashCardBg, offBorderColor = borderColor, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Sheet & Panel Transparency", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = primaryText)
+                            Text("Controls transparency of sheets, drawer, menus & panels", fontSize = 11.5.sp, color = secondaryText)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AccentGradient)
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${AixenDesignState.glassBlurTransparency.roundToInt()}%",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AixenSlider(
+                        value = AixenDesignState.glassBlurTransparency.coerceIn(10f, 100f),
+                        onValueChange = { AixenDesignState.updateGlassBlurTransparency(it) },
+                        valueRange = 10f..100f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("10%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+                        Text("100%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(32.dp))
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        ChatWallpaperCard(cardBg = dashCardBg)
     }
 }
 

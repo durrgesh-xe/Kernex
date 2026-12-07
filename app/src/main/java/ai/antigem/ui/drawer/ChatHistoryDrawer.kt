@@ -585,24 +585,20 @@ fun ChatHistoryDrawer(
         DeleteChatDialog(target, onDismiss = { conversationToDelete = null }, onDelete = onDeleteConversation)
     }
 
-    // the theme's wallpaper in the sidebar too (TEST, see ThemeExtras): drawn behind a see-through sheet, cut to its
-    // shape. The pages' shared picture (the left part of the same full-screen wallpaper), not one of its own.
-    val sidebarWallpaper = ai.antigem.theme.hasThemeWallpaper()
-    val useGlassDrawer = ai.antigem.design.LocalLiquidGlass.current
     val isDark = ai.antigem.theme.isAppInDarkTheme()
+    val drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     ModalDrawerSheet(
         modifier = modifier
             .fillMaxWidth(0.82f)
             .then(
-                when {
-                    sidebarWallpaper -> Modifier.clip(DrawerDefaults.shape).pageWallpaper().then(
-                        if (useGlassDrawer) Modifier.background(ai.antigem.design.glassPanelColor(isDark).copy(alpha = 0.72f)) else Modifier
-                    )
-                    useGlassDrawer -> Modifier.clip(DrawerDefaults.shape).background(ai.antigem.design.glassPanelColor(isDark))
-                    else -> Modifier
+                with(ai.antigem.design.AixenDesignState) {
+                    Modifier.clip(drawerShape)
+                        .background(ai.antigem.design.glassPanelColor(isDark, glassBlurTransparency))
+                        .border(1.dp, ai.antigem.design.panelBorderColor(isDark), drawerShape)
                 }
             ),
-        drawerContainerColor = if (sidebarWallpaper || useGlassDrawer) Color.Transparent else MaterialTheme.colorScheme.surface,
+        drawerShape = drawerShape,
+        drawerContainerColor = Color.Transparent,
         drawerTonalElevation = 0.dp
     ) {
         Column(
@@ -2130,7 +2126,7 @@ private fun ChatActionsSheet(title: String, groups: List<List<ChatAction>>, onDi
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current),
         tonalElevation = 0.dp,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)

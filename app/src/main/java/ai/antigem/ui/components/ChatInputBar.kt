@@ -29,9 +29,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import ai.antigem.design.AccentGradient
-import ai.antigem.design.LocalLiquidGlass
 import ai.antigem.design.bounceClick
-import ai.antigem.design.liquidGlassOr
+import ai.antigem.design.glassPanelColor
+import ai.antigem.design.isDesignDarkTheme
+import ai.antigem.design.m3CardSurface
+import ai.antigem.design.m3PanelSurface
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -669,20 +671,16 @@ fun ChatInputBar(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            val isLiquid = LocalLiquidGlass.current
             val composerShape = RoundedCornerShape(24.dp)
-            // Liquid Glass / card unified rounded input composer
+            // Material 3 Expressive translucent composer
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (expanded) Modifier.weight(1f) else Modifier)
-                    .liquidGlassOr(composerShape, isDark, backdropBlur = true) { this },
+                    .m3PanelSurface(composerShape, isDark),
                 shape = composerShape,
-                color = if (isLiquid) Color.Transparent else ai.antigem.theme.AppColors.card,
-                border = if (isLiquid) null else BorderStroke(
-                    1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                )
+                color = Color.Transparent,
+                border = null
             ) {
                 if (isRecordingAudio) {
                     val infiniteTransition = rememberInfiniteTransition(label = "recPulse")
@@ -1262,15 +1260,14 @@ fun ChatInputBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // [+] Attachment Button
-                        val isGlassBtn = LocalLiquidGlass.current
                         Surface(
                             onClick = onAttachClick,
                             shape = CircleShape,
-                            color = if (isGlassBtn) Color.Transparent else MaterialTheme.colorScheme.background,
-                            border = if (isGlassBtn) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                            color = Color.Transparent,
+                            border = null,
                             modifier = Modifier
                                 .size(34.dp)
-                                .liquidGlassOr(CircleShape, isDark, backdropBlur = false) { this }
+                                .m3CardSurface(CircleShape, isDark)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1296,12 +1293,9 @@ fun ChatInputBar(
                                     onOpenModelSelector()
                                 },
                                 shape = RoundedCornerShape(18.dp),
-                                color = if (isGlassBtn) Color.Transparent else MaterialTheme.colorScheme.background,
-                                border = if (isGlassBtn) null else BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                                ),
-                                modifier = Modifier.liquidGlassOr(RoundedCornerShape(18.dp), isDark, backdropBlur = false) { this }
+                                color = Color.Transparent,
+                                border = null,
+                                modifier = Modifier.m3CardSurface(RoundedCornerShape(18.dp), isDark)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),

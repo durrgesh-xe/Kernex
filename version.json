@@ -1,14 +1,14 @@
 {
-  "version_code": 1,
-  "version_name": "1.0.0",
+  "version_code": 2,
+  "version_name": "1.0.1",
   "min_supported_version_code": 1,
   "changelog": [
-    "Initial v1.0.0 release of Aixen (independent fork of AntiGem by Santosh Kurmi)",
-    "New Aixen identity (god.kaixen / god.kaixdv) with adaptive & monochrome gradient launcher icon",
-    "Unified Liquid Glass theme engine, background animations, haptics, sliders, switches, and press bounce animations across the app",
-    "Replaced all app icons with tintable Solar Linear vector icons",
-    "ViauraDevanagari-Bold UI typography with system font fallback and Use System Font toggle",
-    "Clean borderless chat layout with glass bottom composer and full-tabbed Settings Dashboard with search"
+    "Full Material 3 Expressive UI across Aixen (ported from Viaura with Viaura sheet transparency)",
+    "Removed Liquid Glass section and controls completely in favor of Material 3 Expressive segmented containers, connected tabs, and expressive icon badges",
+    "Redesigned Settings Dashboard as a full-screen Material 3 Expressive view with translucent backdrop",
+    "Made side navigation drawer cleanly translucent matching the global sheet transparency level",
+    "Fixed IDE bridge port collisions (dedicated Aixen ports) so hub and all models load cleanly alongside AntiGem",
+    "Connected in-app updates directly to durrgesh-xe/Aixen GitHub releases"
   ],
   "is_critical": false
 }

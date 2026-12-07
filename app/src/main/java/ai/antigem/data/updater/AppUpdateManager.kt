@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit
 import ai.antigem.i18n.L
 
 private const val TAG = "AppUpdateManager"
-private const val DEFAULT_VERSION_URL = ""
+private const val GITHUB_REPO = "durrgesh-xe/Aixen"
+private const val DEFAULT_VERSION_URL = "https://raw.githubusercontent.com/$GITHUB_REPO/main/version.json"
 // the updater's prefs (UpdateCheckWorker keeps its "last notified" version there too)
 private const val UPDATE_PREFS = "app_update_prefs"
 // the version_code beta updates were turned on at (on a beta build: the beta's own, kept up to date by offNoticeDue)
@@ -195,7 +196,8 @@ class AppUpdateManager(private val context: Context) {
         else -> listOf(L.updater.appUpdateManager.generalImprovementsAndBugFixes)
     }
 
-    private fun apkUrl(versionName: String, suffix: String) = ""
+    private fun apkUrl(versionName: String, suffix: String) =
+        "https://github.com/$GITHUB_REPO/releases/download/v$versionName/Aixen-$versionName$suffix.apk"
 
     /** Whether the release file is on GitHub (a release is published before CI has uploaded its APKs). */
     private fun isPublished(url: String): Boolean = if (url.isBlank()) false else try {
@@ -253,7 +255,7 @@ class AppUpdateManager(private val context: Context) {
         try {
             val request = Request.Builder()
                 .url(downloadUrl)
-                .header("User-Agent", "antiGem-Updater/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "Aixen-Updater/${BuildConfig.VERSION_NAME}")
                 .build()
 
             val response = httpClient.newCall(request).execute()

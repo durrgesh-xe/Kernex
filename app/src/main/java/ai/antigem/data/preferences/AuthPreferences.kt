@@ -232,12 +232,39 @@ class AuthPreferences(private val context: Context) {
         fun defaultLocalHubUrl(chroot: Boolean) = if (chroot) DEFAULT_CHROOT_HUB_URL else DEFAULT_HUB_URL
         fun defaultLocalBridgeUrl(chroot: Boolean) = if (chroot) DEFAULT_CHROOT_BRIDGE_HTTP_URL else DEFAULT_BRIDGE_HTTP_URL
 
-        /** The defaults every install used before ports became per app; a saved copy of them follows the new default. */
-        private const val LEGACY_HUB_URL = "http://127.0.0.1:1235"
-        private const val LEGACY_BRIDGE_HTTP_URL = "http://127.0.0.1:1234"
+        /** The defaults every install used before ports became dedicated to Aixen; saved copies follow the new default. */
+        private val LEGACY_HUB_URLS = setOf(
+            "http://127.0.0.1:1235",
+            "http://127.0.0.1:1237",
+            "http://127.0.0.1:1239"
+        )
+        private val LEGACY_BRIDGE_HTTP_URLS = setOf(
+            "http://127.0.0.1:1234",
+            "http://127.0.0.1:1236",
+            "http://127.0.0.1:1238"
+        )
+        private val LEGACY_CHROOT_HUB_URLS = setOf(
+            "http://127.0.0.1:1335",
+            "http://127.0.0.1:1337",
+            "http://127.0.0.1:1339"
+        )
+        private val LEGACY_CHROOT_BRIDGE_URLS = setOf(
+            "http://127.0.0.1:1334",
+            "http://127.0.0.1:1336",
+            "http://127.0.0.1:1338"
+        )
 
-        fun migrateHubUrl(url: String): String = if (url.trimEnd('/') == LEGACY_HUB_URL) DEFAULT_HUB_URL else url
-        fun migrateBridgeUrl(url: String): String = if (url.trimEnd('/') == LEGACY_BRIDGE_HTTP_URL) DEFAULT_BRIDGE_HTTP_URL else url
+        fun migrateHubUrl(url: String): String = when (url.trimEnd('/')) {
+            in LEGACY_HUB_URLS -> DEFAULT_HUB_URL
+            in LEGACY_CHROOT_HUB_URLS -> DEFAULT_CHROOT_HUB_URL
+            else -> url
+        }
+
+        fun migrateBridgeUrl(url: String): String = when (url.trimEnd('/')) {
+            in LEGACY_BRIDGE_HTTP_URLS -> DEFAULT_BRIDGE_HTTP_URL
+            in LEGACY_CHROOT_BRIDGE_URLS -> DEFAULT_CHROOT_BRIDGE_HTTP_URL
+            else -> url
+        }
 
         @Volatile
         private var storedHubUrl: String = DEFAULT_HUB_URL

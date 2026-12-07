@@ -521,7 +521,7 @@ internal fun RowActionsSheet(r: NetRow, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf(false) }
     var save by remember { mutableStateOf(false) }
     var toApis by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(r.title(), color = AppColors.onBackground, fontFamily = Mono, fontSize = 12.5.sp, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
@@ -693,7 +693,7 @@ internal fun NoteDialog(r: NetRow, onDismiss: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterHelpSheet(onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ai.antigem.design.glassPanelColor(ai.antigem.design.isDesignDarkTheme(), ai.antigem.design.LocalPanelTransparency.current)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
             Text(L.netcap.ui.filterHelp, color = AppColors.onBackground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))

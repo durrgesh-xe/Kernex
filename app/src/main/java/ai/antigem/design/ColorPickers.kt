@@ -72,12 +72,10 @@ private enum class MutedArc { HUE, SATURATION, LIGHTNESS }
 private enum class ArcPickerType { HUE, SATURATION, VALUE }
 
 private val pickerCardBg: Color
-    @Composable get() = if (LocalLiquidGlass.current) {
-        Color.White.copy(alpha = if (isDesignDarkTheme()) 0.10f else 0.40f)
-    } else if (isDesignDarkTheme()) Neutral.D1E293B else Neutral.F1F5F9
+    @Composable get() = panelCardColor(isDesignDarkTheme())
 
 private val pickerCardBorder: Color
-    @Composable get() = if (LocalLiquidGlass.current) Color.White.copy(alpha = 0.35f) else Neutral.CBD5E1
+    @Composable get() = panelBorderColor(isDesignDarkTheme())
 
 @Composable
 fun MutedCircularColorPickerCard(

@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import ai.antigem.design.liquidBackdropSource
 import ai.antigem.theme.GeminiTheme
 import ai.antigem.ui.chat.ChatScreen
 import ai.antigem.ui.browser.BrowserScreen
@@ -458,7 +457,6 @@ class MainActivity : ComponentActivity() {
             ) {
             GeminiTheme(darkTheme = useDarkTheme, themeMode = themeMode) {
                 val activeBg = ai.antigem.design.background.rememberActiveBackground()
-                val backdropState = ai.antigem.design.rememberLiquidBackdropState()
                 val designMode = ai.antigem.design.DesignThemeMode.fromString(themeMode)
                 val showAnimatedBg = activeBg.type != ai.antigem.design.background.BackgroundType.NONE &&
                     (designMode != ai.antigem.design.DesignThemeMode.SYSTEM || ai.antigem.design.AixenDesignState.systemTone != null || activeBg.overWallpaper)
@@ -467,17 +465,12 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.fillMaxSize().liquidBackdropSource(backdropState)) {
-                            if (showAnimatedBg) {
-                                ai.antigem.design.background.AnimatedBackground(
-                                    type = activeBg.type,
-                                    parallax = activeBg.parallax
-                                )
-                            }
+                        if (showAnimatedBg) {
+                            ai.antigem.design.background.AnimatedBackground(
+                                type = activeBg.type,
+                                parallax = activeBg.parallax
+                            )
                         }
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            ai.antigem.design.LocalLiquidBackdrop provides backdropState
-                        ) {
                     // The first setup, then the app: when the setup's last button is pressed it shrinks away as the app
                     // grows in (a single screen, nothing on top of it)
                     androidx.compose.animation.AnimatedContent(
@@ -1361,7 +1354,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
             }
         }
         // Guards Android's copy/paste bar bug (crash in LocalFloatingToolbarPopup), see SafeActionModeLayout

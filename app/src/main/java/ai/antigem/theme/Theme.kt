@@ -61,9 +61,7 @@ import ai.antigem.design.LocalAppFontFamily
 import ai.antigem.design.LocalAppScale
 import ai.antigem.design.LocalIsDesignDarkTheme
 import ai.antigem.design.LocalIsSystemFontEnabled
-import ai.antigem.design.LocalLiquidGlass
-import ai.antigem.design.LocalLiquidGlassControls
-import ai.antigem.design.LocalLiquidGlassParams
+import ai.antigem.design.LocalMaterial3Expressive
 import ai.antigem.design.LocalPanelTransparency
 import ai.antigem.design.LocalSeekbarStyle
 import ai.antigem.design.SystemDynamic
@@ -154,9 +152,6 @@ fun GeminiTheme(
     }
     val systemTone = AixenDesignState.systemTone
     val amoledBlackMode = AixenDesignState.amoledBlackMode
-    val liquidGlassMode = AixenDesignState.liquidGlassMode
-    val liquidGlassParams = AixenDesignState.liquidGlassParams
-    val liquidGlassControls = AixenDesignState.liquidGlassControls
     val seekbarStyle = AixenDesignState.seekbarStyle
     val useSystemFont = AixenDesignState.useSystemFont
     val appScale = AixenDesignState.appScale
@@ -219,14 +214,6 @@ fun GeminiTheme(
     LightGlassBorder = if (systemMode) Color(0xFFDAE3E9) else Color.White
 
     if (AixenSurfaceStyle.systemMode != systemMode) AixenSurfaceStyle.systemMode = systemMode
-    if (AixenSurfaceStyle.liquidGlass != liquidGlassMode) AixenSurfaceStyle.liquidGlass = liquidGlassMode
-    AixenSurfaceStyle.let { st ->
-        if (st.glassBlur != liquidGlassParams.blur) st.glassBlur = liquidGlassParams.blur
-        if (st.highlightStyle != liquidGlassParams.highlightStyle) st.highlightStyle = liquidGlassParams.highlightStyle
-        if (st.highlightStrength != liquidGlassParams.highlightStrength) st.highlightStrength = liquidGlassParams.highlightStrength
-        if (st.highlightWidth != liquidGlassParams.highlightWidth) st.highlightWidth = liquidGlassParams.highlightWidth
-        if (st.highlightBlur != liquidGlassParams.highlightBlur) st.highlightBlur = liquidGlassParams.highlightBlur
-    }
     if (AixenSurfaceStyle.glassTransparency != glassBlurTransparency) AixenSurfaceStyle.glassTransparency = glassBlurTransparency
     if (AixenSurfaceStyle.amoled != effectiveAmoled) AixenSurfaceStyle.amoled = effectiveAmoled
 
@@ -411,9 +398,7 @@ fun GeminiTheme(
         add(LocalDensity provides scaledDensity)
         add(LocalAppScale provides appScale)
         add(LocalPanelTransparency provides glassBlurTransparency)
-        add(LocalLiquidGlass provides liquidGlassMode)
-        add(LocalLiquidGlassParams provides liquidGlassParams)
-        add(LocalLiquidGlassControls provides (liquidGlassMode && liquidGlassControls))
+        add(LocalMaterial3Expressive provides true)
         add(LocalSeekbarStyle provides seekbarStyle)
         add(LocalAmoledBlack provides effectiveAmoled)
         add(LocalIsDesignDarkTheme provides darkTheme)

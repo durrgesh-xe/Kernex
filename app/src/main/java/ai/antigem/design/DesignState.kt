@@ -84,6 +84,7 @@ enum class SeekbarStyle(val displayName: String, val description: String) {
     SLIM("Slim", "Clean continuous flat pill track without thumb")
 }
 
+@Immutable
 data class SystemTone(val hue: Float, val sat: Float, val depth: Float = 0.5f) {
     fun encode(): String = "$hue,$sat,$depth"
 
@@ -102,61 +103,9 @@ data class SystemTone(val hue: Float, val sat: Float, val depth: Float = 0.5f) {
     }
 }
 
-@Immutable
-data class LiquidGlassParams(
-    val opacity: Float = 100f,
-    val blur: Float = 100f,
-    val tint: Float = 50f,
-    val refractionHeight: Float = 100f,
-    val refractionAmount: Float = 100f,
-    val depthEffect: Boolean = false,
-    val chromaticAberration: Boolean = true,
-    val vibrancy: Boolean = true,
-    val saturation: Float = 100f,
-    val brightness: Float = 0f,
-    val contrast: Float = 100f,
-    val highlightStyle: Int = 0,
-    val highlightStrength: Float = 100f,
-    val highlightWidth: Float = 100f,
-    val highlightBlur: Float = 100f
-) {
-    fun encode(): String = listOf(
-        opacity, blur, tint, refractionHeight, refractionAmount,
-        if (depthEffect) 1f else 0f, if (chromaticAberration) 1f else 0f, if (vibrancy) 1f else 0f,
-        saturation, brightness, contrast, highlightStyle.toFloat(), highlightStrength, highlightWidth, highlightBlur
-    ).joinToString(",")
-
-    companion object {
-        fun decode(raw: String?): LiquidGlassParams {
-            val d = LiquidGlassParams()
-            val v = raw?.split(",")?.mapNotNull { it.trim().toFloatOrNull() } ?: return d
-            if (v.size != 15 || v.any { !it.isFinite() }) return d
-            return LiquidGlassParams(
-                opacity = v[0].coerceIn(0f, 100f),
-                blur = v[1].coerceIn(0f, 200f),
-                tint = v[2].coerceIn(0f, 100f),
-                refractionHeight = v[3].coerceIn(0f, 200f),
-                refractionAmount = v[4].coerceIn(0f, 200f),
-                depthEffect = v[5] >= 0.5f,
-                chromaticAberration = v[6] >= 0.5f,
-                vibrancy = v[7] >= 0.5f,
-                saturation = v[8].coerceIn(0f, 200f),
-                brightness = v[9].coerceIn(-100f, 100f),
-                contrast = v[10].coerceIn(0f, 200f),
-                highlightStyle = v[11].toInt().coerceIn(0, 3),
-                highlightStrength = v[12].coerceIn(0f, 200f),
-                highlightWidth = v[13].coerceIn(0f, 200f),
-                highlightBlur = v[14].coerceIn(0f, 200f)
-            )
-        }
-    }
-}
-
 val LocalAppScale = compositionLocalOf { 75f }
 val LocalPanelTransparency = compositionLocalOf { 85f }
-val LocalLiquidGlass = compositionLocalOf { true }
-val LocalLiquidGlassParams = compositionLocalOf { LiquidGlassParams() }
-val LocalLiquidGlassControls = compositionLocalOf { true }
+val LocalMaterial3Expressive = compositionLocalOf { true }
 val LocalSeekbarStyle = compositionLocalOf { SeekbarStyle.THICK }
 val LocalAmoledBlack = compositionLocalOf { false }
 val LocalIsDesignDarkTheme = compositionLocalOf { false }
@@ -168,23 +117,36 @@ fun isDesignDarkTheme(): Boolean = LocalIsDesignDarkTheme.current
 
 object AixenSurfaceStyle {
     var systemMode: Boolean by mutableStateOf(false)
-    var liquidGlass: Boolean by mutableStateOf(true)
     var amoled: Boolean by mutableStateOf(false)
     var glassTransparency: Float by mutableStateOf(85f)
-    var glassBlur: Float by mutableStateOf(100f)
-    var highlightStyle: Int by mutableStateOf(0)
-    var highlightStrength: Float by mutableStateOf(100f)
-    var highlightWidth: Float by mutableStateOf(100f)
-    var highlightBlur: Float by mutableStateOf(100f)
 }
 
+/**
+ * Viaura Material 3 translucent sheet / drawer / panel background colour.
+ * Follows [glassBlurTransparency] (10%..100%) using the exact Viaura alpha ramp: 15%..98%.
+ */
 fun glassPanelColor(isDark: Boolean, glassBlurTransparency: Float = AixenSurfaceStyle.glassTransparency): Color {
-    if (AixenSurfaceStyle.liquidGlass) return liquidGlassPanelFill(isDark, glassBlurTransparency)
-    val factor = (glassBlurTransparency / 100f).coerceIn(0.10f, 1.0f)
-    val alpha = (0.70f + 0.28f * factor).coerceIn(0.70f, 0.98f)
-    if (AixenSurfaceStyle.systemMode && !isDark) return Neutral.F8FAFC.copy(alpha = alpha)
-    return (if (isDark) Neutral.D1B2630 else Neutral.DAE3E9).copy(alpha = alpha)
+    val f = ((glassBlurTransparency - 10f) / 90f).coerceIn(0f, 1f)
+    val alpha = (0.15f + 0.83f * f).coerceIn(0.15f, 0.98f)
+    if (isDark) {
+        val base = if (AixenSurfaceStyle.amoled) Color(0xFF000000) else Neutral.D1B2630
+        return base.copy(alpha = alpha)
+    }
+    if (AixenSurfaceStyle.systemMode) return Neutral.F8FAFC.copy(alpha = alpha)
+    return Neutral.DAE3E9.copy(alpha = alpha)
 }
+
+/**
+ * Viaura Material 3 translucent card / segment fill inside sheets and screens (8%..90%, 100% at full opacity).
+ */
+fun panelCardColor(isDark: Boolean, glassBlurTransparency: Float = AixenSurfaceStyle.glassTransparency): Color {
+    val f = ((glassBlurTransparency - 10f) / 90f).coerceIn(0f, 1f)
+    val alpha = if (f >= 0.99f) 1f else (0.08f + 0.50f * f).coerceIn(0.08f, 0.90f)
+    return (if (isDark) Neutral.D1E293B else Neutral.FFFFFF).copy(alpha = alpha)
+}
+
+fun panelBorderColor(isDark: Boolean): Color =
+    if (isDark) AccentSkyBlue.copy(alpha = 0.22f) else AccentSkyBlueStrong.copy(alpha = 0.20f)
 
 @Composable
 fun PanelScaled(content: @Composable () -> Unit) {
@@ -210,7 +172,7 @@ val ThemeGradientPresets: List<List<Long>> = listOf(
     listOf(0xFF2DD4BF, 0xFF38BDF8, 0xFFA78BFA)
 )
 
-/** Persistent Compose snapshot store for Aixen's Liquid Glass design system, theme, font, haptics and scale. */
+/** Persistent Compose snapshot store for Aixen's Material 3 Expressive design system, theme, font, haptics and scale. */
 object AixenDesignState {
     private const val PREF_NAME = "aixen_design_prefs"
     private var appContext: Context? = null
@@ -226,12 +188,6 @@ object AixenDesignState {
     var customThemeGradients by mutableStateOf<Map<String, List<Long>>>(emptyMap())
         private set
     var amoledBlackMode by mutableStateOf(false)
-        private set
-    var liquidGlassMode by mutableStateOf(true)
-        private set
-    var liquidGlassParams by mutableStateOf(LiquidGlassParams())
-        private set
-    var liquidGlassControls by mutableStateOf(true)
         private set
     var seekbarStyle by mutableStateOf(SeekbarStyle.THICK)
         private set
@@ -259,9 +215,6 @@ object AixenDesignState {
         }
         customThemeGradients = decodeCustomThemeGradients(p.getString("custom_gradients", null))
         amoledBlackMode = p.getBoolean("amoled_black", false)
-        liquidGlassMode = p.getBoolean("liquid_glass", true)
-        liquidGlassParams = LiquidGlassParams.decode(p.getString("liquid_glass_params", null))
-        liquidGlassControls = p.getBoolean("liquid_glass_controls", true)
         seekbarStyle = try {
             SeekbarStyle.valueOf(p.getString("seekbar_style", SeekbarStyle.THICK.name) ?: SeekbarStyle.THICK.name)
         } catch (_: Throwable) {
@@ -307,21 +260,6 @@ object AixenDesignState {
     fun updateAmoledBlackMode(enabled: Boolean) {
         amoledBlackMode = enabled
         prefs()?.edit()?.putBoolean("amoled_black", enabled)?.apply()
-    }
-
-    fun updateLiquidGlassMode(enabled: Boolean) {
-        liquidGlassMode = enabled
-        prefs()?.edit()?.putBoolean("liquid_glass", enabled)?.apply()
-    }
-
-    fun updateLiquidGlassParams(params: LiquidGlassParams) {
-        liquidGlassParams = params
-        prefs()?.edit()?.putString("liquid_glass_params", params.encode())?.apply()
-    }
-
-    fun updateLiquidGlassControls(enabled: Boolean) {
-        liquidGlassControls = enabled
-        prefs()?.edit()?.putBoolean("liquid_glass_controls", enabled)?.apply()
     }
 
     fun updateSeekbarStyle(style: SeekbarStyle) {
