@@ -33,6 +33,7 @@ class AndroidSpeechTranscriber(
     @Volatile private var active = false
     @Volatile private var paused = false
     @Volatile private var lastPartial = ""
+    @Volatile private var networkRetries = 0
     private var onPartial: (String) -> Unit = {}
     private var onFinal: (String) -> Unit = {}
     private var onError: (String) -> Unit = {}
@@ -52,6 +53,7 @@ class AndroidSpeechTranscriber(
         active = true
         paused = false
         lastPartial = ""
+        networkRetries = 0
         main.post { begin() }
     }
 
@@ -85,7 +87,9 @@ class AndroidSpeechTranscriber(
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onReadyForSpeech(params: Bundle?) {
+            networkRetries = 0
+        }
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {
             _amp.value = ((rmsdB + 2f) / 12f).coerceIn(0.08f, 1f)
@@ -95,6 +99,7 @@ class AndroidSpeechTranscriber(
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onPartialResults(partialResults: Bundle?) {
+            networkRetries = 0
             val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (t.isNotBlank()) {
                 lastPartial = t
@@ -103,6 +108,7 @@ class AndroidSpeechTranscriber(
         }
 
         override fun onResults(results: Bundle?) {
+            networkRetries = 0
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().ifBlank { lastPartial }
             lastPartial = ""
             if (t.isNotBlank()) onFinal(t)
@@ -125,8 +131,12 @@ class AndroidSpeechTranscriber(
                     this@AndroidSpeechTranscriber.onError("Microphone permission is missing.")
                 }
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> {
-                    this@AndroidSpeechTranscriber.onError("Speech recognition needs a connection right now.")
-                    main.postDelayed({ if (active) begin() }, 2000)
+                    if (++networkRetries >= 2) {
+                        active = false
+                        this@AndroidSpeechTranscriber.onError("Speech recognition needs a connection right now.")
+                    } else {
+                        main.postDelayed({ if (active) begin() }, 800)
+                    }
                 }
                 else -> main.postDelayed({ if (active) begin() }, 500)
             }

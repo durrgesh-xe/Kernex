@@ -7,11 +7,13 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -37,8 +39,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import ai.antigem.design.AccentMid
+import ai.antigem.design.AccentPink
+import ai.antigem.design.AccentSkyBlue
+import ai.antigem.design.background.BackgroundAnimationSettings
+import ai.antigem.design.background.BackgroundType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -236,8 +245,8 @@ fun ChatHistoryDrawer(
         }
     }
 
-    // not grouped by workspace: date sections (Pinned, Today, Yesterday, …); worked out again each time the sidebar opens
-    val chatSections = remember(topLevelChats, pinnedIds, isOpen) { dateSections(topLevelChats, pinnedIds) }
+    // not grouped by workspace: date sections (Pinned, Today, Yesterday, …)
+    val chatSections = remember(topLevelChats, pinnedIds) { dateSections(topLevelChats, pinnedIds) }
 
     // grouped by workspace: pinned chats get their own "Pinned" group above the workspaces
     val grouped = remember(topLevelChats, pinnedIds) {
@@ -262,8 +271,10 @@ fun ChatHistoryDrawer(
 
         val isExistingChat = !currentConversationId.isNullOrBlank() && filtered.any { it.id == currentConversationId }
         if (!isExistingChat) {
-            // Brand new chat or conversation not in list -> always start at the very top!
-            listState.scrollToItem(0)
+            // Brand new chat or conversation not in list -> start at the very top only when scrolled away
+            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+                listState.scrollToItem(0)
+            }
             return@LaunchedEffect
         }
 
@@ -587,27 +598,95 @@ fun ChatHistoryDrawer(
 
     val isDark = ai.antigem.theme.isAppInDarkTheme()
     val drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+    val drawerContainerColor = with(ai.antigem.design.AixenDesignState) {
+        ai.antigem.design.glassPanelColor(isDark, glassBlurTransparency)
+    }
+    val hasAnimatedBg = BackgroundAnimationSettings.type != BackgroundType.NONE
+    var topGlowPhase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isOpen, hasAnimatedBg) {
+        if (!isOpen || !hasAnimatedBg) return@LaunchedEffect
+        var last = -1L
+        var elapsed = 0f
+        while (true) {
+            withFrameNanos { now ->
+                if (last >= 0L) {
+                    elapsed += ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    if (elapsed >= 1f / 30f) {
+                        topGlowPhase = (topGlowPhase + elapsed * (2.0 * kotlin.math.PI / 9.0).toFloat()) % (2.0 * kotlin.math.PI).toFloat()
+                        elapsed = 0f
+                    }
+                }
+                last = now
+            }
+        }
+    }
+
     ModalDrawerSheet(
         modifier = modifier
             .fillMaxWidth(0.82f)
-            .then(
-                with(ai.antigem.design.AixenDesignState) {
-                    Modifier.clip(drawerShape)
-                        .background(ai.antigem.design.glassPanelColor(isDark, glassBlurTransparency))
-                        .border(1.dp, ai.antigem.design.panelBorderColor(isDark), drawerShape)
-                }
-            ),
+            .border(1.dp, ai.antigem.design.panelBorderColor(isDark), drawerShape),
         drawerShape = drawerShape,
-        drawerContainerColor = Color.Transparent,
-        drawerTonalElevation = 0.dp
+        drawerContainerColor = drawerContainerColor,
+        drawerTonalElevation = 0.dp,
+        windowInsets = WindowInsets(0)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                // top 6dp (+2dp on the row, +18dp half the 36dp row) centers the header 26dp under the status bar,
-                // the same line as the chat's 52dp top bar title and icons
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 6.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Soft top ambient shade synced with the active background palette so the drawer header feels
+            // integrated with the live wallpaper/animation and doesn't clash visually with the screen behind it.
+            val shadeColor = if (isDark) Color(0xFF0B111C) else Color(0xFFEBF2F8)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+                    .align(Alignment.TopStart)
+            ) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to shadeColor.copy(alpha = if (isDark) 0.42f else 0.46f),
+                        0.45f to shadeColor.copy(alpha = if (isDark) 0.18f else 0.22f),
+                        1.0f to Color.Transparent
+                    )
+                )
+                val driftX = size.width * (0.28f + 0.16f * kotlin.math.sin(topGlowPhase))
+                val driftY = size.height * (0.14f + 0.08f * kotlin.math.cos(topGlowPhase * 0.7f))
+                val glowAlpha = if (hasAnimatedBg) (if (isDark) 0.20f else 0.16f) else (if (isDark) 0.12f else 0.10f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AccentSkyBlue.copy(alpha = glowAlpha),
+                            AccentMid.copy(alpha = glowAlpha * 0.55f),
+                            Color.Transparent
+                        ),
+                        center = Offset(driftX, driftY),
+                        radius = size.width * 0.78f
+                    ),
+                    radius = size.width * 0.78f,
+                    center = Offset(driftX, driftY)
+                )
+                val drift2X = size.width * (0.76f - 0.14f * kotlin.math.cos(topGlowPhase * 0.85f))
+                val drift2Y = size.height * (0.20f + 0.07f * kotlin.math.sin(topGlowPhase * 0.6f))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AccentPink.copy(alpha = glowAlpha * 0.85f),
+                            Color.Transparent
+                        ),
+                        center = Offset(drift2X, drift2Y),
+                        radius = size.width * 0.62f
+                    ),
+                    radius = size.width * 0.62f,
+                    center = Offset(drift2X, drift2Y)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(DrawerDefaults.windowInsets)
+                    // top 6dp (+2dp on the row, +18dp half the 36dp row) centers the header 26dp under the status bar,
+                    // the same line as the chat's 52dp top bar title and icons
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 6.dp)
+            ) {
             // ---------------- header: brand on the left; exit, new chat and the ⋮ menu on the right ----------------
             // (search, workspace grouping and the archive are in the ⋮ menu)
             Row(
@@ -750,10 +829,12 @@ fun ChatHistoryDrawer(
                                 onSearchQueryChange(it)
                             },
                             singleLine = true,
-                            textStyle = TextStyle(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp
+                            textStyle = LocalTextStyle.current.merge(
+                                TextStyle(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp
+                                )
                             ),
                             cursorBrush = SolidColor(ClaudeTerracotta),
                             modifier = Modifier
@@ -952,6 +1033,7 @@ fun ChatHistoryDrawer(
                     filtered.isEmpty() -> "empty"
                     else -> "content"
                 },
+                animationSpec = tween(durationMillis = 120),
                 label = "drawerChatListFade",
                 modifier = Modifier
                     .weight(1f)
@@ -1485,6 +1567,7 @@ fun ChatHistoryDrawer(
                     onDismiss = { showFullSearchDialog = false }
                 )
             }
+        }
         }
     }
 }

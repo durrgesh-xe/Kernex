@@ -313,10 +313,12 @@ fun MarkdownBlockView(
             FormattedInlineText(
                 text = block.text,
                 feedPart = 0L,
-                style = TextStyle(
-                    fontSize = fontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = if (block.level <= 3) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                style = LocalTextStyle.current.merge(
+                    TextStyle(
+                        fontSize = fontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = if (block.level <= 3) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                    )
                 ),
                 // TalkBack can jump from heading to heading
                 modifier = modifier.padding(top = topPad, bottom = bottomPad).semantics { heading() }
@@ -337,11 +339,13 @@ fun MarkdownBlockView(
                     color = ClaudeTerracotta,
                     fontSize = 14.sp,
                     lineHeight = 21.sp,
-                    style = TextStyle(
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.None
+                    style = LocalTextStyle.current.merge(
+                        TextStyle(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.None
+                            )
                         )
                     ),
                     onTextLayout = { bulletFeed?.onTextLayout?.invoke(it) },
@@ -376,11 +380,13 @@ fun MarkdownBlockView(
                     color = ClaudeTerracotta,
                     fontSize = 13.5.sp,
                     lineHeight = 21.sp,
-                    style = TextStyle(
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.None
+                    style = LocalTextStyle.current.merge(
+                        TextStyle(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.None
+                            )
                         )
                     ),
                     onTextLayout = { numFeed?.onTextLayout?.invoke(it) },
@@ -488,15 +494,17 @@ private fun NumberedItemOneText(block: MarkdownBlock.Numbered, modifier: Modifie
         MarkdownTextCache.getOrCompute(block.text, false, isDark, density, fileLinkHandler)
     }
     // FormattedInlineText's default style; the number as in the Row: bold terracotta 13.5sp
-    val style = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-        lineHeightStyle = LineHeightStyle(
-            alignment = LineHeightStyle.Alignment.Center,
-            trim = LineHeightStyle.Trim.None
-        ),
-        color = MaterialTheme.colorScheme.onSurface
+    val style = LocalTextStyle.current.merge(
+        TextStyle(
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.None
+            ),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     )
     val prefix = "${block.number} "
     val textMeasurer = rememberTextMeasurer()
@@ -2352,11 +2360,13 @@ fun MarkdownTableView(
                                         collectionItemInfo = CollectionItemInfo(rowIndex = 0, rowSpan = 1, columnIndex = colIdx, columnSpan = 1)
                                     } else Modifier
                                 ).then(headerFeed?.modifier ?: Modifier),
-                                style = TextStyle(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = textAlign
+                                style = LocalTextStyle.current.merge(
+                                    TextStyle(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = textAlign
+                                    )
                                 )
                             )
                         }
@@ -2412,11 +2422,13 @@ fun MarkdownTableView(
                                             collectionItemInfo = CollectionItemInfo(rowIndex = rowIdx + 1, rowSpan = 1, columnIndex = colIdx, columnSpan = 1)
                                         } else Modifier
                                     ).then(cellFeed?.modifier ?: Modifier),
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        textAlign = textAlign
+                                    style = LocalTextStyle.current.merge(
+                                        TextStyle(
+                                            fontSize = 13.sp,
+                                            lineHeight = 19.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = textAlign
+                                        )
                                     )
                                 )
                             }
@@ -2569,15 +2581,17 @@ object MarkdownTextCache {
 fun FormattedInlineText(
     text: String,
     modifier: Modifier = Modifier,
-    style: TextStyle = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-        lineHeightStyle = LineHeightStyle(
-            alignment = LineHeightStyle.Alignment.Center,
-            trim = LineHeightStyle.Trim.None
-        ),
-        color = MaterialTheme.colorScheme.onSurface
+    style: TextStyle = LocalTextStyle.current.merge(
+        TextStyle(
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.None
+            ),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     ),
     isStrikethrough: Boolean = false,
     // the chat's text selection: this text's part number in its block (-1 = takes no part) and what goes before it
@@ -2588,6 +2602,11 @@ fun FormattedInlineText(
     val isDark = isAppInDarkTheme()
     val density = LocalDensity.current
     val fileLinkHandler = LocalFileLinkHandler.current
+    val resolvedStyle = if (style.fontFamily == null) {
+        style.copy(fontFamily = LocalTextStyle.current.fontFamily)
+    } else {
+        style
+    }
     val feedText = if (feedPart >= 0L) rememberFeedText(feedPart, feedJoin) else null
 
     val result = remember(text, isStrikethrough, isDark, density, fileLinkHandler) {
@@ -2597,7 +2616,7 @@ fun FormattedInlineText(
     Text(
         text = result.annotatedString,
         inlineContent = result.inlineContent,
-        style = style,
+        style = resolvedStyle,
         onTextLayout = { feedText?.onTextLayout?.invoke(it) },
         modifier = if (feedText != null) modifier.then(feedText.modifier) else modifier
     )

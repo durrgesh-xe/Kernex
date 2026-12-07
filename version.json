@@ -1,12 +1,11 @@
 {
-  "version_code": 3,
-  "version_name": "1.0.2",
+  "version_code": 4,
+  "version_name": "1.0.3",
   "min_supported_version_code": 1,
   "changelog": [
-    "Fixed Linux Environment shell setup (libandroid-support.so not found) by properly relocating upstream ai.antigem ELF/library paths to Aixen (god.kaixen / god.kaixdv)",
-    "Changed default ARM64 Linux Environment download source to Hugging Face with multi-mirror fallback (durrgesh-xe/Aixen -> Hugging Face -> upstream)",
-    "Added durrgesh-xe/Aixen release mirror priority for STEM render bundle and Netcap downloads",
-    "Fixed bottom chat composer [+] circle and model selector pill sizing to match action button heights cleanly"
+    "Added automatic on-device SpeechRecognizer fallback for Live Dictation and Transcribe when Antigravity speech quota is exhausted or unavailable",
+    "Fixed AI reply markdown and expanded Thinking text falling back to system font instead of applying Aixen's selected app font",
+    "Eliminated sidebar chat drawer blinking on open/cancel/reopen and added a subtle top ambient shade synced with the active background animation"
   ],
   "is_critical": false
 }

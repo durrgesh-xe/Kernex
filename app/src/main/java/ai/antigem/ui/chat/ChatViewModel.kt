@@ -70,8 +70,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val claudeAccount = ai.antigem.data.agent.claude.ClaudeAccountManager(viewModelScope, claudeClient)
     /** Claude configuration: settings.json, permission rules, MCP, plugins, memory, CLI install. */
     val claudeConfig = ai.antigem.data.agent.claude.ClaudeConfigManager(viewModelScope, claudeClient)
-    /** Dictation for Claude chats (Claude's speech-to-text through the bridge). */
-    val claudeVoice = ai.antigem.data.agent.claude.ClaudeVoiceTranscriber(claudeClient) { claudePrefs.voiceLanguage.value }
+    /** Dictation for Codex chats: the phone's own speech recognizer, in the device's language (Codex has none of its own). */
+    val codexVoice = ai.antigem.data.jarvis.AndroidSpeechTranscriber(application) { java.util.Locale.getDefault().toLanguageTag() }
+    /** Dictation for Claude chats (Claude's speech-to-text through the bridge, falling back to device recognizer). */
+    val claudeVoice: ai.antigem.data.audio.SpeechTranscriber = ai.antigem.data.audio.FallbackSpeechTranscriber(
+        ai.antigem.data.agent.claude.ClaudeVoiceTranscriber(claudeClient) { claudePrefs.voiceLanguage.value },
+        codexVoice
+    )
 
     /** OpenCode: one `opencode serve` on the bridge for all its chats (any provider, OpenAI-compatible ones included). */
     val openCodePrefs = ai.antigem.data.agent.opencode.OpenCodePreferences(application)
@@ -80,8 +85,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Codex: one `codex app-server` on the bridge for all its chats (OpenAI's Codex CLI, ChatGPT sign-in). */
     val codexPrefs = ai.antigem.data.agent.codex.CodexPreferences(application)
     val codexBackend = ai.antigem.data.agent.codex.CodexChatBackend(application, viewModelScope, store, codexPrefs)
-    /** Dictation for Codex chats: the phone's own speech recognizer, in the device's language (Codex has none of its own). */
-    val codexVoice = ai.antigem.data.jarvis.AndroidSpeechTranscriber(application) { java.util.Locale.getDefault().toLanguageTag() }
 
     /** Local: on-device models run by the app (LiteRT-LM), plain chat without tools or app context. */
     val localBackend = ai.antigem.data.agent.local.LocalChatBackend(application, viewModelScope, store)
@@ -232,7 +235,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val systemConnectionState = agyBackend.systemConnectionState
     val hubStatus = agyBackend.hubStatus
     val trajectoryEngine = agyBackend.trajectoryEngine
-    val speechManager = agyBackend.speechManager
+    val speechManager: ai.antigem.data.audio.SpeechTranscriber = ai.antigem.data.audio.FallbackSpeechTranscriber(agyBackend.speechManager, codexVoice)
     val hasReceivedInitialSync = agyBackend.hasReceivedInitialSync
     val isConversationsLoading = agyBackend.isConversationsLoading
     val artifacts = agyBackend.artifacts
