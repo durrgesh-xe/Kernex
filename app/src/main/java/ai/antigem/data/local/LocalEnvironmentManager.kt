@@ -53,9 +53,9 @@ enum class RootfsMirror(val label: String) {
 }
 
 sealed class BootstrapSource {
-    /** The full rootfs from [mirror]. `BootstrapSource.Auto` on its own is the companion: GitHub. */
-    open class Auto(val mirror: RootfsMirror = RootfsMirror.GITHUB) : BootstrapSource() {
-        companion object Default : Auto()
+    /** The full rootfs from [mirror]. Defaults to Hugging Face on arm64 so old GitHub is not required. */
+    open class Auto(val mirror: RootfsMirror = RootfsMirror.HUGGING_FACE) : BootstrapSource() {
+        companion object Default : Auto(if (ai.antigem.BuildConfig.TARGET_ABI == "x86_64") RootfsMirror.GITHUB else RootfsMirror.HUGGING_FACE)
     }
     object BaseMinimum : BootstrapSource()
     data class DirectUrl(val url: String) : BootstrapSource()
@@ -76,6 +76,7 @@ object LocalEnvironmentManager {
     private val IS_X86_64: Boolean = ai.antigem.BuildConfig.TARGET_ABI == "x86_64"
     const val HARDCODED_ROOTFS_TAG = "rootfs-v2"
     val HARDCODED_ROOTFS_ASSET: String = if (IS_X86_64) "bootrapz_x86_64_2026-11-20.zip" else "bootrapz_2026-11-19.zip"
+    val AIXEN_ROOTFS_URL: String = "https://github.com/durrgesh-xe/Aixen/releases/download/$HARDCODED_ROOTFS_TAG/$HARDCODED_ROOTFS_ASSET"
     val HARDCODED_ROOTFS_URL: String = "https://github.com/antigem/antigem/releases/download/$HARDCODED_ROOTFS_TAG/$HARDCODED_ROOTFS_ASSET"
     val HARDCODED_ROOTFS_SIZE_BYTES: Long = if (IS_X86_64) 419_473_812L else 400_054_861L
     /**
@@ -91,13 +92,25 @@ object LocalEnvironmentManager {
     val ROOTFS_MIRRORS: List<RootfsMirror> = if (IS_X86_64) listOf(RootfsMirror.GITHUB) else RootfsMirror.values().toList()
     const val HUGGINGFACE_ROOTFS_URL = "https://huggingface.co/datasets/santoshkurmi/rootfs-v2/resolve/main/bootrapz_2026-11-19.zip"
     // pages where the user can download the same zip by hand (then install it with "From a ZIP file")
-    const val GITHUB_ROOTFS_PAGE = "https://github.com/antigem/antigem/releases/tag/rootfs-v2"
+    const val GITHUB_ROOTFS_PAGE = "https://github.com/durrgesh-xe/Aixen/releases/tag/rootfs-v2"
     const val HUGGINGFACE_ROOTFS_PAGE = "https://huggingface.co/datasets/santoshkurmi/rootfs-v2/tree/main"
 
     // a mirror without this CPU's rootfs (Hugging Face on x86_64) falls back to GitHub
     private fun useHuggingFace(mirror: RootfsMirror) = mirror == RootfsMirror.HUGGING_FACE && mirror in ROOTFS_MIRRORS
 
-    fun rootfsUrl(mirror: RootfsMirror): String = if (useHuggingFace(mirror)) HUGGINGFACE_ROOTFS_URL else HARDCODED_ROOTFS_URL
+    fun rootfsUrl(mirror: RootfsMirror): String = if (useHuggingFace(mirror)) HUGGINGFACE_ROOTFS_URL else AIXEN_ROOTFS_URL
+
+    fun rootfsCandidateUrls(mirror: RootfsMirror): List<String> = buildList {
+        if (useHuggingFace(mirror)) {
+            add(HUGGINGFACE_ROOTFS_URL)
+            add(AIXEN_ROOTFS_URL)
+            add(HARDCODED_ROOTFS_URL)
+        } else {
+            add(AIXEN_ROOTFS_URL)
+            if (!IS_X86_64) add(HUGGINGFACE_ROOTFS_URL)
+            add(HARDCODED_ROOTFS_URL)
+        }
+    }.distinct()
 
     fun rootfsPage(mirror: RootfsMirror): String = if (useHuggingFace(mirror)) HUGGINGFACE_ROOTFS_PAGE else GITHUB_ROOTFS_PAGE
 
@@ -903,105 +916,110 @@ object LocalEnvironmentManager {
 
             when (source) {
                 is BootstrapSource.Auto -> {
-                    val targetUrl = rootfsUrl(source.mirror)
+                    val candidates = rootfsCandidateUrls(source.mirror)
                     val targetAsset = "$HARDCODED_ROOTFS_ASSET · ${source.mirror.label}"
                     val targetSizeBytes = HARDCODED_ROOTFS_SIZE_BYTES
-                    val titlePrefix = "AntiGem Rootfs (${source.mirror.label})"
+                    val titlePrefix = "Aixen Rootfs (${source.mirror.label})"
 
-                    _installerState.value = LocalInstallerState.Downloading(
-                        bytesDownloaded = 0L,
-                        totalBytes = targetSizeBytes,
-                        progressFraction = 0.02f,
-                        speedText = L.local.environmentManager.connecting,
-                        currentPackageName = targetAsset
-                    )
-                    updateInstallNotification(appContext, L.local.environmentManager.downloadingTitleprefix(titlePrefix), L.local.environmentManager.connecting, -1)
+                    var lastFailureMsg: String? = null
+                    for ((idx, targetUrl) in candidates.withIndex()) {
+                        _installerState.value = LocalInstallerState.Downloading(
+                            bytesDownloaded = 0L,
+                            totalBytes = targetSizeBytes,
+                            progressFraction = 0.02f,
+                            speedText = if (idx == 0) L.local.environmentManager.connecting else "Mirror ${idx + 1}...",
+                            currentPackageName = targetAsset
+                        )
+                        updateInstallNotification(appContext, L.local.environmentManager.downloadingTitleprefix(titlePrefix), L.local.environmentManager.connecting, -1)
 
-                    try {
-                        val request = Request.Builder()
-                            .url(targetUrl)
-                            .header("User-Agent", "GeminiApp-LocalTerminal/${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"}")
-                            .build()
+                        try {
+                            val request = Request.Builder()
+                                .url(targetUrl)
+                                .header("User-Agent", "Aixen-LocalTerminal/${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"}")
+                                .build()
 
-                        httpClient.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) {
-                                val errorMsg = L.local.environmentManager.downloadFailedHttpCodeFromRelease(response.code)
-                                updateInstallNotification(appContext, L.local.environmentManager.installationFailed, errorMsg, -2, ongoing = false, force = true)
-                                _installerState.value = LocalInstallerState.Error(errorMessage = errorMsg, canRetry = true)
-                                return@withContext false
-                            }
+                            httpClient.newCall(request).execute().use { response ->
+                                if (!response.isSuccessful) {
+                                    lastFailureMsg = L.local.environmentManager.downloadFailedHttpCodeFromRelease(response.code)
+                                    Log.w(TAG, "Rootfs download failed HTTP ${response.code} from $targetUrl")
+                                    return@use
+                                }
 
-                            val body = response.body
-                            if (body == null) {
-                                val errorMsg = L.local.environmentManager.downloadFailedEmptyResponseBody
-                                updateInstallNotification(appContext, L.local.environmentManager.installationFailed, errorMsg, -2, ongoing = false, force = true)
-                                _installerState.value = LocalInstallerState.Error(errorMessage = errorMsg, canRetry = true)
-                                return@withContext false
-                            }
+                                val body = response.body
+                                if (body == null) {
+                                    lastFailureMsg = L.local.environmentManager.downloadFailedEmptyResponseBody
+                                    return@use
+                                }
 
-                            val contentLength = body.contentLength()
-                            val expectedTotal = if (contentLength > 0) contentLength else targetSizeBytes
-                            var bytesReadTotal = 0L
-                            val startTime = System.currentTimeMillis()
+                                val contentLength = body.contentLength()
+                                val expectedTotal = if (contentLength > 0) contentLength else targetSizeBytes
+                                var bytesReadTotal = 0L
+                                val startTime = System.currentTimeMillis()
 
-                            val buffer = ByteArray(64 * 1024)
-                            val sha256 = java.security.MessageDigest.getInstance("SHA-256")
-                            FileOutputStream(tempZipFile).use { outStream ->
-                                body.byteStream().use { inStream ->
-                                    var read: Int
-                                    var lastUpdate = System.currentTimeMillis()
-                                    while (inStream.read(buffer).also { read = it } != -1) {
-                                        outStream.write(buffer, 0, read)
-                                        sha256.update(buffer, 0, read)
-                                        bytesReadTotal += read
+                                val buffer = ByteArray(64 * 1024)
+                                val sha256 = java.security.MessageDigest.getInstance("SHA-256")
+                                FileOutputStream(tempZipFile).use { outStream ->
+                                    body.byteStream().use { inStream ->
+                                        var read: Int
+                                        var lastUpdate = System.currentTimeMillis()
+                                        while (inStream.read(buffer).also { read = it } != -1) {
+                                            outStream.write(buffer, 0, read)
+                                            sha256.update(buffer, 0, read)
+                                            bytesReadTotal += read
 
-                                        val now = System.currentTimeMillis()
-                                        if (now - lastUpdate > 120) {
-                                            val elapsedSec = (now - startTime) / 1000.0
-                                            val speed = if (elapsedSec > 0) bytesReadTotal / elapsedSec else 0.0
-                                            val speedFormatted = "${formatFileSize(speed.toLong())}/s"
-                                            val fraction = (bytesReadTotal.toFloat() / expectedTotal.toFloat()).coerceIn(0.05f, 0.95f)
+                                            val now = System.currentTimeMillis()
+                                            if (now - lastUpdate > 120) {
+                                                val elapsedSec = (now - startTime) / 1000.0
+                                                val speed = if (elapsedSec > 0) bytesReadTotal / elapsedSec else 0.0
+                                                val speedFormatted = "${formatFileSize(speed.toLong())}/s"
+                                                val fraction = (bytesReadTotal.toFloat() / expectedTotal.toFloat()).coerceIn(0.05f, 0.95f)
 
-                                            _installerState.value = LocalInstallerState.Downloading(
-                                                bytesDownloaded = bytesReadTotal,
-                                                totalBytes = expectedTotal,
-                                                progressFraction = fraction,
-                                                speedText = speedFormatted,
-                                                currentPackageName = targetAsset
-                                            )
-                                            val pct = (fraction * 100).toInt()
-                                            updateInstallNotification(appContext, L.local.environmentManager.downloadingTitlePct(titlePrefix, pct), "$speedFormatted • $targetAsset", pct)
-                                            lastUpdate = now
+                                                _installerState.value = LocalInstallerState.Downloading(
+                                                    bytesDownloaded = bytesReadTotal,
+                                                    totalBytes = expectedTotal,
+                                                    progressFraction = fraction,
+                                                    speedText = speedFormatted,
+                                                    currentPackageName = targetAsset
+                                                )
+                                                val pct = (fraction * 100).toInt()
+                                                updateInstallNotification(appContext, L.local.environmentManager.downloadingTitlePct(titlePrefix, pct), "$speedFormatted • $targetAsset", pct)
+                                                lastUpdate = now
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            finalDownloadedSize = tempZipFile.length()
-                            val gotSha = sha256.digest().joinToString("") { "%02x".format(it) }
-                            if (!gotSha.equals(HARDCODED_ROOTFS_SHA256, ignoreCase = true)) {
-                                Log.w(TAG, "Rootfs sha256 mismatch from $targetUrl: $gotSha (${finalDownloadedSize} bytes)")
-                                tempZipFile.delete()
-                                val errorMsg = L.local.environmentManager.theDownloadedEnvironmentIsNotThe
+                                finalDownloadedSize = tempZipFile.length()
+                                val gotSha = sha256.digest().joinToString("") { "%02x".format(it) }
+                                if (!gotSha.equals(HARDCODED_ROOTFS_SHA256, ignoreCase = true)) {
+                                    Log.w(TAG, "Rootfs sha256 mismatch from $targetUrl: $gotSha ($finalDownloadedSize bytes)")
+                                    tempZipFile.delete()
+                                    lastFailureMsg = L.local.environmentManager.theDownloadedEnvironmentIsNotThe
+                                    return@use
+                                }
+                                if (finalDownloadedSize >= MIN_BOOTSTRAP_SIZE_BYTES && validateArchiveIntegrity(tempZipFile)) {
+                                    downloadSucceeded = true
+                                } else {
+                                    tempZipFile.delete()
+                                    lastFailureMsg = L.local.environmentManager.downloadedRootfsArchiveWasIncompleteOr
+                                }
+                            }
+                            if (downloadSucceeded) break
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Download attempt failed from $targetUrl: ${e.message}")
+                            if (tempZipFile.exists()) tempZipFile.delete()
+                            if (StorageSpace.isOutOfSpace(e)) {
+                                val errorMsg = StorageSpace.outOfSpaceMessage(ENV_LABEL)
                                 updateInstallNotification(appContext, L.local.environmentManager.installationFailed, errorMsg, -2, ongoing = false, force = true)
                                 _installerState.value = LocalInstallerState.Error(errorMessage = errorMsg, canRetry = true)
                                 return@withContext false
                             }
-                            if (finalDownloadedSize >= MIN_BOOTSTRAP_SIZE_BYTES && validateArchiveIntegrity(tempZipFile)) {
-                                downloadSucceeded = true
-                            } else {
-                                tempZipFile.delete()
-                                val errorMsg = L.local.environmentManager.downloadedRootfsArchiveWasIncompleteOr
-                                updateInstallNotification(appContext, L.local.environmentManager.installationFailed, errorMsg, -2, ongoing = false, force = true)
-                                _installerState.value = LocalInstallerState.Error(errorMessage = errorMsg, canRetry = true)
-                                return@withContext false
-                            }
+                            lastFailureMsg = L.local.environmentManager.downloadFailedValue(e.message ?: L.local.environmentManager.networkError)
                         }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Download attempt failed from $targetUrl: ${e.message}")
-                        if (tempZipFile.exists()) tempZipFile.delete()
-                        val errorMsg = if (StorageSpace.isOutOfSpace(e)) StorageSpace.outOfSpaceMessage(ENV_LABEL)
-                            else L.local.environmentManager.downloadFailedValue(e.message ?: L.local.environmentManager.networkError)
+                    }
+
+                    if (!downloadSucceeded) {
+                        val errorMsg = lastFailureMsg ?: L.local.environmentManager.networkError
                         updateInstallNotification(appContext, L.local.environmentManager.installationFailed, errorMsg, -2, ongoing = false, force = true)
                         _installerState.value = LocalInstallerState.Error(errorMessage = errorMsg, canRetry = true)
                         return@withContext false
@@ -1188,8 +1206,8 @@ object LocalEnvironmentManager {
                                 }
                             }
                             finalDownloadedSize = tempZipFile.length()
-                            // AntiGem's own rootfs through this path gets the same pinned check as Auto
-                            if (customUrl == HARDCODED_ROOTFS_URL || customUrl == HUGGINGFACE_ROOTFS_URL) {
+                            // Aixen's rootfs through this path gets the same pinned check as Auto
+                            if (customUrl == AIXEN_ROOTFS_URL || customUrl == HARDCODED_ROOTFS_URL || customUrl == HUGGINGFACE_ROOTFS_URL) {
                                 val gotSha = sha256.digest().joinToString("") { "%02x".format(it) }
                                 if (!gotSha.equals(HARDCODED_ROOTFS_SHA256, ignoreCase = true)) {
                                     Log.w(TAG, "Rootfs sha256 mismatch from $customUrl: $gotSha")
@@ -2532,6 +2550,7 @@ All files created here persist inside the application.
             env["PREFIX"] = prefix.absolutePath
             env["HOME"] = home.absolutePath
             env["PATH"] = "${home.absolutePath}/.local/bin:${bin.absolutePath}:${bin.absolutePath}/applets:/system/bin:/system/xbin"
+            env["LD_LIBRARY_PATH"] = lib.absolutePath
             env["TMPDIR"] = tmp.absolutePath
             env["TERM"] = "xterm-256color"
             env["COLORTERM"] = "truecolor"

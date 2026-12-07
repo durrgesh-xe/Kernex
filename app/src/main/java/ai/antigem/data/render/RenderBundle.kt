@@ -62,6 +62,7 @@ object RenderBundle {
 
     const val BUNDLE_TAG = "render-v1"
     private const val ZIP_NAME = "antigem-render-bundle-v1.zip"
+    const val AIXEN_BUNDLE_URL = "https://github.com/durrgesh-xe/Aixen/releases/download/$BUNDLE_TAG/$ZIP_NAME"
     const val BUNDLE_URL = "https://github.com/antigem/antigem/releases/download/$BUNDLE_TAG/$ZIP_NAME"
     /** SHA-256 of [ZIP_NAME] as built by scripts/render_bundle/build_render_bundle.sh: anything else is refused. */
     private const val BUNDLE_SHA256 = "c5e97bbeba24d2970c8c4a7ad502ac8c4292b9ef3db5eac64287913ce954f34a"
@@ -185,30 +186,43 @@ object RenderBundle {
         try {
             _status.value = Status.Downloading(0, BUNDLE_SIZE)
             val digest = MessageDigest.getInstance("SHA-256")
-            http.newCall(Request.Builder().url(BUNDLE_URL).build()).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("Download failed: HTTP ${resp.code}")
-                val body = resp.body ?: throw IOException("Download failed: empty response")
-                val total = body.contentLength().takeIf { it > 0 } ?: BUNDLE_SIZE
-                body.byteStream().use { input ->
-                    FileOutputStream(part).use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        var done = 0L
-                        var shown = 0L
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            digest.update(buf, 0, n)
-                            done += n
-                            if (done - shown > 128 * 1024) {
-                                shown = done
-                                _status.value = Status.Downloading(done, total)
+            var downloaded = false
+            var lastErr: IOException? = null
+            for (url in listOf(AIXEN_BUNDLE_URL, BUNDLE_URL)) {
+                part.delete()
+                digest.reset()
+                try {
+                    http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                        if (!resp.isSuccessful) throw IOException("Download failed: HTTP ${resp.code}")
+                        val body = resp.body ?: throw IOException("Download failed: empty response")
+                        val total = body.contentLength().takeIf { it > 0 } ?: BUNDLE_SIZE
+                        body.byteStream().use { input ->
+                            FileOutputStream(part).use { out ->
+                                val buf = ByteArray(64 * 1024)
+                                var done = 0L
+                                var shown = 0L
+                                while (true) {
+                                    coroutineContext.ensureActive()
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    out.write(buf, 0, n)
+                                    digest.update(buf, 0, n)
+                                    done += n
+                                    if (done - shown > 128 * 1024) {
+                                        shown = done
+                                        _status.value = Status.Downloading(done, total)
+                                    }
+                                }
                             }
                         }
                     }
+                    downloaded = true
+                    break
+                } catch (e: IOException) {
+                    lastErr = e
                 }
             }
+            if (!downloaded) throw (lastErr ?: IOException("Download failed"))
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             if (!sha.equals(BUNDLE_SHA256, ignoreCase = true)) {
                 throw IOException("The downloaded file isn't the expected bundle (checksum mismatch). Try again later.")

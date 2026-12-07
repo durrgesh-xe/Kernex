@@ -1260,23 +1260,20 @@ fun ChatInputBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // [+] Attachment Button
-                        Surface(
-                            onClick = onAttachClick,
-                            shape = CircleShape,
-                            color = Color.Transparent,
-                            border = null,
+                        Box(
                             modifier = Modifier
                                 .size(34.dp)
                                 .m3CardSurface(CircleShape, isDark)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onAttachClick),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(R.drawable.sicon_add),
-                                    contentDescription = L.components.chatInputBar.addAttachments,
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
+                            Icon(
+                                painter = painterResource(R.drawable.sicon_add),
+                                contentDescription = L.components.chatInputBar.addAttachments,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
 
                         // Middle Area: Model Selector Pill (takes up to 100% of the available space between [+] and right actions)
@@ -1286,19 +1283,20 @@ fun ChatInputBar(
                                 .padding(horizontal = 6.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            Surface(
-                                onClick = {
-                                    focusManager.clearFocus(force = true)
-                                    keyboardController?.hide()
-                                    onOpenModelSelector()
-                                },
-                                shape = RoundedCornerShape(18.dp),
-                                color = Color.Transparent,
-                                border = null,
-                                modifier = Modifier.m3CardSurface(RoundedCornerShape(18.dp), isDark)
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .m3CardSurface(RoundedCornerShape(18.dp), isDark)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable(role = Role.Button) {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        onOpenModelSelector()
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(

@@ -297,36 +297,51 @@ object NetcapManager {
      */
     private fun download(context: Context, binDir: File, target: File) {
         val dev = if (BuildConfig.DEBUG) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DEV_URL, null) else null
-        val url = dev?.takeIf { it.isNotBlank() } ?: BuildConfig.NETCAP_URL
+        val arch = if (BuildConfig.TARGET_ABI == "x86_64") "amd64" else "arm64"
+        val aixenUrl = "https://github.com/durrgesh-xe/Aixen/releases/download/netcap-v${BuildConfig.NETCAP_VERSION}/netcap-${BuildConfig.NETCAP_VERSION}-android-$arch.xz"
+        val urls = dev?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: listOf(aixenUrl, BuildConfig.NETCAP_URL).distinct()
         val total = BuildConfig.NETCAP_SIZE
         val part = File(binDir, "netcap.xz.part")
         _state.update { it.copy(engine = Engine.DOWNLOADING, error = null, downloaded = 0, downloadTotal = total) }
         try {
             val md = java.security.MessageDigest.getInstance("SHA-256")
-            downloadHttp.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                if (!r.isSuccessful) throw DownloadException("HTTP ${r.code} from $url")
-                val body = r.body ?: throw DownloadException("empty answer from $url")
-                var done = 0L
-                var shown = 0L
-                body.byteStream().use { input ->
-                    part.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            done += n
-                            if (done > total + (1 shl 20)) throw DownloadException("the file is bigger than the engine this app expects")
-                            out.write(buf, 0, n)
-                            md.update(buf, 0, n)
-                            if (done - shown >= 128 * 1024) {
-                                shown = done
-                                _state.update { it.copy(downloaded = done) }
+            var downloaded = false
+            var lastErr: Exception? = null
+            for (url in urls) {
+                part.delete()
+                md.reset()
+                try {
+                    downloadHttp.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                        if (!r.isSuccessful) throw DownloadException("HTTP ${r.code} from $url")
+                        val body = r.body ?: throw DownloadException("empty answer from $url")
+                        var done = 0L
+                        var shown = 0L
+                        body.byteStream().use { input ->
+                            part.outputStream().use { out ->
+                                val buf = ByteArray(64 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    done += n
+                                    if (done > total + (1 shl 20)) throw DownloadException("the file is bigger than the engine this app expects")
+                                    out.write(buf, 0, n)
+                                    md.update(buf, 0, n)
+                                    if (done - shown >= 128 * 1024) {
+                                        shown = done
+                                        _state.update { it.copy(downloaded = done) }
+                                    }
+                                }
                             }
                         }
+                        _state.update { it.copy(downloaded = done) }
                     }
+                    downloaded = true
+                    break
+                } catch (e: Exception) {
+                    lastErr = e
                 }
-                _state.update { it.copy(downloaded = done) }
             }
+            if (!downloaded) throw (lastErr ?: DownloadException("download failed"))
             val sha = md.digest().joinToString("") { "%02x".format(it) }
             if (sha != BuildConfig.NETCAP_SHA256) {
                 throw DownloadException("the downloaded file is not the engine ${BuildConfig.NETCAP_VERSION} this app was built for (SHA-256 $sha), so it was not used")

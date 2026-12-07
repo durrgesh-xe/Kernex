@@ -162,7 +162,12 @@ internal fun LinuxSetupStep(
 
     var source by rememberSaveable { mutableStateOf(SourceKind.FULL) }
     var zipUri by rememberSaveable { mutableStateOf<String?>(null) }
-    var mirror by rememberSaveable { mutableStateOf(RootfsMirror.GITHUB) }
+    var mirror by rememberSaveable {
+        mutableStateOf(
+            if (RootfsMirror.HUGGING_FACE in LocalEnvironmentManager.ROOTFS_MIRRORS) RootfsMirror.HUGGING_FACE
+            else RootfsMirror.GITHUB
+        )
+    }
     // the site of the last full download started here (null: the last install was something else)
     var lastMirror by rememberSaveable { mutableStateOf<RootfsMirror?>(null) }
     var showChrootSetup by remember { mutableStateOf(false) }
