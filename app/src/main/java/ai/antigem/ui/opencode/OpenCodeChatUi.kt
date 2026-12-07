@@ -251,7 +251,7 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
 @Composable
 private fun SheetNote(text: String) {
     Row(Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
-        androidx.compose.material3.Icon(R.drawable.sicon_info, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
+        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_info), null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
         Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
     }

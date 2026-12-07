@@ -1737,8 +1737,7 @@ private fun ChatHistoryItemRow(
                 } else if (isJarvis) {
                     ai.antigem.ui.jarvis.JarvisBotIcon(19.dp, ai.antigem.ui.jarvis.Cyan.copy(alpha = if (isSelected) 1f else 0.85f))
                 } else Icon(
-                    painterResource(// an Antigravity cloud chat (Remote Agents) shows a cloud
-                    imageVector = if (conv.isCloud) R.drawable.sicon_cloud else R.drawable.sicon_chat_bubble),
+                    painterResource(if (conv.isCloud) R.drawable.sicon_cloud else R.drawable.sicon_chat_bubble),
                     contentDescription = if (conv.isCloud) L.drawer.chatHistoryDrawer.cloudChat else if (isClaudeChat) L.drawer.chatHistoryDrawer.claudeCodeChat else if (isOpenCodeChat) L.drawer.chatHistoryDrawer.opencodeChat else if (isCodexChat) L.drawer.chatHistoryDrawer.codexChat else null,
                     tint = when {
                         conv.isCloud -> ai.antigem.theme.GeminiBlue.copy(alpha = if (isSelected) 1f else 0.85f)

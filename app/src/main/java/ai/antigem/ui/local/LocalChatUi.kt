@@ -170,7 +170,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = LocalAccent)
             ) {
-                androidx.compose.material3.Icon(R.drawable.sicon_compress, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.local.chatUi.compactNow)
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_compress), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.local.chatUi.compactNow)
             }
             if (model != null) {
                 Spacer(Modifier.height(14.dp))
@@ -186,7 +186,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     if (confirmCompact) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmCompact = false },
-            icon = { androidx.compose.material3.Icon(R.drawable.sicon_compress, null, tint = LocalAccent) },
+            icon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_compress), null, tint = LocalAccent) },
             title = { Text(L.local.chatUi.compactThisChat) },
             text = {
                 Text(
@@ -353,7 +353,7 @@ fun LocalChatSettingsPanel(prefs: LocalAgentPreferences, model: LocalLlmModel?, 
                 Note(if (custom) L.local.chatUi.customTemperatureTopKOrTop else L.local.chatUi.temperatureTopKAndTopP)
             }
             androidx.compose.material3.Icon(
-                if (advanced) R.drawable.sicon_chevron_up else R.drawable.sicon_chevron_down, null,
+                androidx.compose.ui.res.painterResource(if (advanced) R.drawable.sicon_chevron_up else R.drawable.sicon_chevron_down), null,
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
         }
@@ -432,7 +432,7 @@ fun LocalModelSheet(backend: LocalChatBackend, onOpenSettings: () -> Unit, onDis
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { onDismiss(); onOpenSettings() }, shape = RoundedCornerShape(12.dp)) {
-            androidx.compose.material3.Icon(R.drawable.sicon_download, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.local.chatUi.downloadModels)
+            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_download), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.local.chatUi.downloadModels)
         }
     }
 }

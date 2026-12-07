@@ -97,12 +97,12 @@ fun ClaudeLoginDialog(account: ClaudeAccountManager, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = ClaudeAccent)
                     ) {
-                        androidx.compose.material3.Icon(R.drawable.sicon_premium, null, modifier = Modifier.size(18.dp))
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_premium), null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(L.claude.login.claudeSubscriptionProMax)
                     }
                     OutlinedButton(onClick = { account.startLogin("console") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        androidx.compose.material3.Icon(R.drawable.sicon_key, null, modifier = Modifier.size(18.dp))
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_key), null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(L.claude.login.anthropicConsoleApiBilling)
                     }
@@ -118,7 +118,7 @@ fun ClaudeLoginDialog(account: ClaudeAccountManager, onDismiss: () -> Unit) {
                         Text(L.claude.login.waitingForYouToApproveIn, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     OutlinedButton(onClick = { open(l.automatic_url) }, modifier = Modifier.fillMaxWidth()) {
-                        androidx.compose.material3.Icon(R.drawable.sicon_open_browser, null, modifier = Modifier.size(18.dp))
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_open_browser), null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(L.claude.login.openTheSignInPageAgain)
                     }

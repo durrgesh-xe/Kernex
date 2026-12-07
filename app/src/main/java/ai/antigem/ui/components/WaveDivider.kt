@@ -57,7 +57,7 @@ fun WaveDivider(
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 if (icon != null) {
-                    androidx.compose.material3.Icon(icon, null, tint = tint ?: color, modifier = Modifier.size(13.dp))
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), null, tint = tint ?: color, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(5.dp))
                 }
                 Text(

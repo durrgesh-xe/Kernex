@@ -45,7 +45,7 @@ fun UserConfirmHost() {
         confirmButton = {
             TextButton(onClick = { UserConfirm.answer(r, true) }) {
                 // fixed icons: a language can't make the buttons look swapped
-                androidx.compose.material3.Icon(R.drawable.sicon_check, null, tint = MaterialTheme.colorScheme.error,
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_check), null, tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(androidx.compose.ui.unit.Dp(16f)))
                 androidx.compose.foundation.layout.Spacer(Modifier.width(androidx.compose.ui.unit.Dp(4f)))
                 Text(r.confirmLabel, color = MaterialTheme.colorScheme.error)
@@ -53,7 +53,7 @@ fun UserConfirmHost() {
         },
         dismissButton = {
             TextButton(onClick = { UserConfirm.answer(r, false) }) {
-                androidx.compose.material3.Icon(R.drawable.sicon_close, null, modifier = Modifier.size(androidx.compose.ui.unit.Dp(16f)))
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_close), null, modifier = Modifier.size(androidx.compose.ui.unit.Dp(16f)))
                 androidx.compose.foundation.layout.Spacer(Modifier.width(androidx.compose.ui.unit.Dp(4f)))
                 Text(L.components.userConfirmHost.dontAllow)
             }

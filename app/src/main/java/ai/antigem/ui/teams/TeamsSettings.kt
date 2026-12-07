@@ -80,7 +80,7 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
             onOpenTeams?.let { open ->
                 Card(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).clickable(onClick = open)) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Icon(R.drawable.sicon_groups, contentDescription = null,
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_groups), contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
@@ -88,7 +88,7 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
                             Text(L.teams.settings.addMembersAndTeamsSeeTheir, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        androidx.compose.material3.Icon(R.drawable.sicon_chevron_right,
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_chevron_right),
                             contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

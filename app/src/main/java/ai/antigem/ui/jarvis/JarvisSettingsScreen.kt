@@ -1,4 +1,5 @@
 package ai.antigem.ui.jarvis
+import ai.antigem.R
 import ai.antigem.design.AixenSlider
 import ai.antigem.design.AixenSwitch
 
