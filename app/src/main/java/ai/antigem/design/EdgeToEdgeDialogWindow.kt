@@ -60,7 +60,6 @@ fun configureEdgeToEdgeDialogWindow(
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         window.setDimAmount(0.0f)
-        applyLiquidWindowBlur(window)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
