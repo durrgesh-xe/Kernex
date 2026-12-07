@@ -366,10 +366,20 @@ class MainActivity : ComponentActivity() {
                 appUpdateCheckDone = true
             }
 
-            // The app in a community language: its update is looked for in the background each time the app comes to the
-            // foreground (at most every 30 minutes), and offered through the start-up queue below (one dialog at a time)
+            // Re-check for newer Kernex builds when returning to the app after >2 minutes in background
+            var lastForegroundUpdateCheckMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            val foregroundUpdateScope = rememberCoroutineScope()
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
                 ai.antigem.i18n.LanguageUpdateCheck.start(this@MainActivity)
+                val nowMs = System.currentTimeMillis()
+                if (pendingUpdateInfo == null && nowMs - lastForegroundUpdateCheckMs >= 120_000L) {
+                    lastForegroundUpdateCheckMs = nowMs
+                    foregroundUpdateScope.launch {
+                        updateManager.checkForUpdates().onSuccess { info ->
+                            if (info != null) pendingUpdateInfo = info
+                        }
+                    }
+                }
             }
             val languageUpdateOffer = ai.antigem.i18n.LanguageUpdateCheck.offer
             // the first-launch setup is done (or was never needed): until then it is the only thing on screen

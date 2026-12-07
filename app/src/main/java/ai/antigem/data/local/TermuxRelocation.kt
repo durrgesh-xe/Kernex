@@ -9,9 +9,9 @@ import java.io.RandomAccessFile
 
 /**
  * Runs Termux packages in the Native system without proot and without rebuilding them. Termux packages are built
- * for /data/data/com.termux; this app's package name (god.kaixen) has the same length (10 bytes), so every
+ * for /data/data/com.termux; this app's package name (god.kernex) has the same length (10 bytes), so every
  * "com.termux" in their files can be rewritten byte for byte: nothing inside a binary moves. Termux scripts then
- * call this app's components by the rewritten names (god.kaixen/god.kaixen.app.TermuxService, ...), which the
+ * call this app's components by the rewritten names (god.kernex/god.kernex.app.TermuxService, ...), which the
  * manifest declares.
  *
  * - The bootstrap, a rootfs or a restored backup: [relocateTree] after it is extracted. In the home folder only paths
@@ -28,10 +28,11 @@ object TermuxRelocation {
     /**
      * Source app package names that rootfs archives or backups may already contain (/data/data/<pkg>/...):
      * - "ai.antigem": prebuilt rootfs archives (bootrapz_*) and upstream AntiGem backups
-     * - "god.kaixen": Aixen release backups restored in a debug build (god.kaixdv)
-     * All have the exact same 10-byte length as com.termux and god.kaixen/god.kaixdv.
+     * - "god.kaixen": legacy Aixen backups restored in Kernex
+     * - "god.kernex": Kernex release backups restored in a debug build (god.kernxd)
+     * All have the exact same 10-byte length as com.termux and god.kernex/god.kernxd.
      */
-    private val RELEASE_PACKAGES: List<String> = listOf("ai.antigem", "god.kaixen")
+    private val RELEASE_PACKAGES: List<String> = listOf("ai.antigem", "god.kaixen", "god.kernex")
 
     /** Zip-based files keep CRCs and dex files a checksum: rewriting bytes in them would corrupt them, so they are skipped. */
     private val SKIPPED_EXTENSIONS = setOf("apk", "jar", "zip", "aar", "whl", "dex", "jmod")

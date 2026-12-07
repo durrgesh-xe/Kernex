@@ -1,50 +1,69 @@
-name: Build Aixen APK
+# Kernex - build release APKs (arm64-v8a + universal only) and upload them as Actions artifacts + Nightly/Release assets.
+name: Build APK
 
 on:
   push:
     branches:
-      - '**'
-    tags:
-      - 'v*'
+      - main
+      - master
+  # Stable update: publish a GitHub Release (tag like v1.0.0) and this workflow attaches the APKs to it.
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+env:
+  BASE_VERSION: "1.0.0"
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
-    name: Build Aixen (Universal ARM & ARM64)
+    name: Build & Package APKs (ARM64 + Universal)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     steps:
+      # ---------- 1. SOURCE & VERSION ----------
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Parse version.json
-        id: version
+      # Build number = run number (always rising = versionCode); release build -> tag version, push -> Nightly beta<run>
+      - name: Compute app version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION_NAME=$(python3 scripts/release_version.py name)
-          CHANGELOG=$(python3 scripts/release_version.py changelog)
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG_VER="${GITHUB_REF#refs/tags/v}"
-            echo "version_name=${TAG_VER}" >> "$GITHUB_OUTPUT"
-            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          set -e
+          BUILD="${{ github.run_number }}"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+            VERSION="${TAG#v}"
+            VERSION="${VERSION#V}"
+            ARTIFACT_VERSION="v${VERSION}"
           else
-            echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-            echo "tag=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+            LATEST_TAG=""
+            if RESP=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" 2>/dev/null); then
+              LATEST_TAG=$(printf '%s' "$RESP" | jq -r '.tag_name // empty' 2>/dev/null || true)
+            fi
+            LATEST="${LATEST_TAG#v}"
+            LATEST="${LATEST#V}"
+            if ! printf '%s' "$LATEST" | grep -Eq '^[0-9][A-Za-z0-9._-]*$'; then LATEST="${BASE_VERSION}"; fi
+            VERSION="${LATEST}beta${BUILD}"
+            ARTIFACT_VERSION="v${VERSION}"
           fi
-          echo "changelog<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$CHANGELOG" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "KERNEX_BUILD_NUMBER=$BUILD" >> "$GITHUB_ENV"
+          echo "KERNEX_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "KERNEX_ARTIFACT_PREFIX=Kernex-${ARTIFACT_VERSION}" >> "$GITHUB_ENV"
+          echo "Building Kernex $VERSION (build $BUILD) for $GITHUB_REPOSITORY"
 
-      - name: Set up Java 21
+      # ---------- 2. TOOLCHAIN SETUP ----------
+      - name: Set up Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -63,21 +82,30 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses > /dev/null || true
 
-      - name: Setup Gradle
+      - name: Verify Android resources
+        run: |
+          set -e
+          echo "=== Duplicate Android resource check ==="
+          DUPLICATES=$(find app/src/main/res/drawable* -maxdepth 1 -type f 2>/dev/null | sed 's#.*/##; s/\.[^.]*$//' | sort | uniq -d)
+          if [ -n "$DUPLICATES" ]; then
+            echo "::error::Duplicate drawable resource names detected:"
+            echo "$DUPLICATES"
+            exit 1
+          fi
+
+      - name: Setup Gradle (with caching)
         uses: gradle/actions/setup-gradle@v4
 
       - name: Increase Gradle memory headroom
         run: |
           mkdir -p ~/.gradle
           {
-            echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"
+            echo "org.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"
             echo "org.gradle.parallel=true"
             echo "org.gradle.caching=true"
           } >> ~/.gradle/gradle.properties
 
-      # Every build must be signed with the same key so updates install over each other.
-      # debug.keystore is restored from .github/signing/debug.keystore.b64 when no release
-      # signing secret is configured, never generated randomly.
+      # ---------- 3. SIGNING KEYSTORE ----------
       - name: Prepare fixed signing keystore
         env:
           HAS_RELEASE_KEY: ${{ secrets.RELEASE_KEYSTORE_B64 != '' && secrets.STORE_PASSWORD != '' }}
@@ -104,63 +132,95 @@ jobs:
         env:
           RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'upload' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'kernex' }}
         run: |
           set -e
           if [ -n "$RELEASE_KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ]; then
-            echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/aixen-release.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/aixen-release.jks" >> "$GITHUB_ENV"
-            keytool -list -keystore "$RUNNER_TEMP/aixen-release.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | grep -E "SHA-256|Certificate fingerprint" || true
+            echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kernex-release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/kernex-release.jks" >> "$GITHUB_ENV"
+            keytool -list -keystore "$RUNNER_TEMP/kernex-release.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | grep -E "SHA-256|Certificate fingerprint" || true
+            echo "Release key restored - APKs will be signed with it."
           else
-            echo "::notice::RELEASE_KEYSTORE_B64 / STORE_PASSWORD secrets not set - signing with fixed debug.keystore."
+            echo "::warning::RELEASE_KEYSTORE_B64 / STORE_PASSWORD secrets not set - falling back to fixed debug.keystore."
           fi
 
-      - name: Verify Android resources
+      # ---------- 4. BUILD ONLY 2 ABIs (arm64-v8a + universal) ----------
+      - name: Build arm64-v8a APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'kernex' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.STORE_PASSWORD }}
         run: |
           set -e
-          DUPLICATES=$(find app/src/main/res/drawable* -maxdepth 1 -type f 2>/dev/null | sed 's#.*/##' | sort | uniq -d)
-          if [ -n "$DUPLICATES" ]; then
-            echo "::error::Duplicate drawable resource filenames detected:"
-            echo "$DUPLICATES"
-            exit 1
-          fi
-
-      - name: Build Universal ARM APK (arm64-v8a + armeabi-v7a)
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'upload' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.STORE_PASSWORD }}
-        run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease -Pabi=arm64 -Pnetcap=bundle --stacktrace --no-daemon --console=plain
+          ./gradlew :app:assembleRelease -Pabi=arm64 -Parm64Only=true -Pnetcap=bundle \
+            -PversionCodeOverride="${KERNEX_BUILD_NUMBER}" \
+            -PversionNameOverride="${KERNEX_VERSION_NAME}" \
+            --stacktrace --no-daemon --console=plain
           mkdir -p release-assets
-          cp app/build/outputs/apk/release/aixen-release.apk "release-assets/Aixen-${{ steps.version.outputs.version_name }}.apk"
+          cp app/build/outputs/apk/release/kernex-arm64-release.apk \
+            "release-assets/Kernex-v${KERNEX_VERSION_NAME}_arm64-v8a.apk"
 
-      - name: Build ARM64-only APK (arm64-v8a)
+      - name: Build Universal APK (arm64-v8a + armeabi-v7a)
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'upload' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'kernex' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.STORE_PASSWORD }}
         run: |
-          ./gradlew :app:assembleRelease -Pabi=arm64 -Parm64Only=true -Pnetcap=bundle --stacktrace --no-daemon --console=plain
+          set -e
+          ./gradlew :app:assembleRelease -Pabi=arm64 -Pnetcap=bundle \
+            -PversionCodeOverride="${KERNEX_BUILD_NUMBER}" \
+            -PversionNameOverride="${KERNEX_VERSION_NAME}" \
+            --stacktrace --no-daemon --console=plain
           mkdir -p release-assets
-          cp app/build/outputs/apk/release/aixen-arm64-release.apk "release-assets/Aixen-${{ steps.version.outputs.version_name }}-arm64.apk"
+          cp app/build/outputs/apk/release/kernex-release.apk \
+            "release-assets/Kernex-v${KERNEX_VERSION_NAME}_universal.apk"
           ls -lh release-assets
 
-      - name: Upload Build Artifacts
+      # ---------- 5. UPLOAD ARTIFACTS (2 ABIs only) ----------
+      - name: Upload arm64-v8a APK
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: Aixen-${{ steps.version.outputs.version_name }}-apks
-          path: release-assets/*.apk
-          retention-days: 14
+          name: ${{ env.KERNEX_ARTIFACT_PREFIX }}_arm64-v8a
+          path: release-assets/Kernex-v${{ env.KERNEX_VERSION_NAME }}_arm64-v8a.apk
+          retention-days: 3
 
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Upload Universal APK
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Aixen ${{ steps.version.outputs.tag }}
-          body: ${{ steps.version.outputs.changelog }}
-          files: release-assets/*.apk
+          name: ${{ env.KERNEX_ARTIFACT_PREFIX }}_universal
+          path: release-assets/Kernex-v${{ env.KERNEX_VERSION_NAME }}_universal.apk
+          retention-days: 3
+
+      # ---------- 6. PUBLISH ACTION UPDATE / RELEASE ASSETS ----------
+      - name: Publish Action Release for In-App Updater
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          OUT=release-assets
+          echo "${KERNEX_VERSION_NAME}" > "$OUT/kernex-build-${KERNEX_BUILD_NUMBER}.txt"
+          ls -lh "$OUT"
+
+          if [ "${{ github.event_name }}" = "release" ]; then
+            gh release upload "${{ github.event.release.tag_name }}" "$OUT"/* --clobber
+          else
+            TAG="nightly-${KERNEX_BUILD_NUMBER}"
+            {
+              echo "## Kernex v${KERNEX_VERSION_NAME}"
+              echo
+              echo "Automatic build of commit \`${GITHUB_SHA::7}\`."
+              echo
+              echo "### Changes"
+              git log -1 --pretty=%B | sed 's/^/- /' | sed '/^- $/d'
+            } > notes.md
+            gh release create "$TAG" "$OUT"/* \
+              --target "$GITHUB_SHA" --prerelease \
+              --title "v${KERNEX_VERSION_NAME}" --notes-file notes.md
+            # keep the newest 5 nightly builds
+            gh release list --limit 100 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease and (.tagName | startswith("nightly-"))) | .tagName' \
+              | sort -t- -k2 -n -r | tail -n +6 \
+              | while read -r old; do gh release delete "$old" --yes --cleanup-tag || true; done
+          fi

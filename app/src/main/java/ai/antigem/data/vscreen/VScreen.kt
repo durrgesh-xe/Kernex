@@ -517,8 +517,9 @@ object VScreen {
         return moveTask(task.taskId, id)
     }
 
-    /** Apps of Aixen itself never go onto the virtual screen. */
-    fun isOwnPackage(pkg: String?): Boolean = pkg != null && (pkg.startsWith("god.kaixen") || pkg.startsWith("god.kaixdv") ||
+    /** Apps of Kernex itself never go onto the virtual screen. */
+    fun isOwnPackage(pkg: String?): Boolean = pkg != null && (pkg.startsWith("god.kernex") || pkg.startsWith("god.kernxd") ||
+        pkg.startsWith("god.kaixen") || pkg.startsWith("god.kaixdv") ||
         pkg.startsWith("ai.antigem") || pkg.startsWith("ai.antidev") ||
         (::appContext.isInitialized && pkg.startsWith(appContext.packageName)))
 }

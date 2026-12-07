@@ -1,10 +1,10 @@
-#!/data/data/god.kaixen/files/usr/bin/bash
+#!/data/data/god.kernex/files/usr/bin/bash
 # If invoked by a different shell or missing shebang interpreter, auto-detect and switch to bash
 if [ -z "${BASH_VERSION:-}" ]; then
     if [ -n "${PREFIX:-}" ] && [ -x "$PREFIX/bin/bash" ]; then
         exec "$PREFIX/bin/bash" "$0" "$@"
-    elif [ -x "/data/data/god.kaixen/files/usr/bin/bash" ]; then
-        exec "/data/data/god.kaixen/files/usr/bin/bash" "$0" "$@"
+    elif [ -x "/data/data/god.kernex/files/usr/bin/bash" ]; then
+        exec "/data/data/god.kernex/files/usr/bin/bash" "$0" "$@"
     elif command -v bash >/dev/null 2>&1; then
         exec bash "$0" "$@"
     fi

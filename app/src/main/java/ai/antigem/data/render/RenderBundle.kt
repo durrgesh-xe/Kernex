@@ -62,7 +62,7 @@ object RenderBundle {
 
     const val BUNDLE_TAG = "render-v1"
     private const val ZIP_NAME = "antigem-render-bundle-v1.zip"
-    const val AIXEN_BUNDLE_URL = "https://github.com/durrgesh-xe/Aixen/releases/download/$BUNDLE_TAG/$ZIP_NAME"
+    const val AIXEN_BUNDLE_URL = "https://github.com/durrgesh-xe/Kernex/releases/download/$BUNDLE_TAG/$ZIP_NAME"
     const val BUNDLE_URL = "https://github.com/antigem/antigem/releases/download/$BUNDLE_TAG/$ZIP_NAME"
     /** SHA-256 of [ZIP_NAME] as built by scripts/render_bundle/build_render_bundle.sh: anything else is refused. */
     private const val BUNDLE_SHA256 = "c5e97bbeba24d2970c8c4a7ad502ac8c4292b9ef3db5eac64287913ce954f34a"

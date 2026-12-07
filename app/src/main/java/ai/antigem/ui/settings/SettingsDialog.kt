@@ -1312,7 +1312,7 @@ private fun MainSettingsMenu(
                     when {
                         ai.antigem.data.preferences.AuthPreferences.currentRemoteMode -> L.common.server
                         ai.antigem.data.local.chroot.ChrootManager.isActiveNow() -> L.common.ubuntuChroot
-                        else -> "Aixen"
+                        else -> "Kernex"
                     } + if (serverColor == QuotaGreen) "" else " · $serverValue", serverColor),
                 pcRow
             ),
@@ -9509,14 +9509,14 @@ private fun AboutSubScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 ai.antigem.ui.components.AppIconImage(
-                    contentDescription = "Aixen",
+                    contentDescription = "Kernex",
                     modifier = Modifier
                         .size(64.dp)
                         .clip(RoundedCornerShape(16.dp))
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Aixen",
+                    text = "Kernex",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -9999,7 +9999,7 @@ private fun AboutSubScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Aixen is an independent modified version of AntiGem, licensed under the GNU General Public License v3.0 (GPLv3).",
+                                text = "Kernex is an independent modified version of AntiGem, licensed under the GNU General Public License v3.0 (GPLv3).",
                                 fontSize = 11.5.sp,
                                 lineHeight = 15.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

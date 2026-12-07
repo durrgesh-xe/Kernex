@@ -78,7 +78,7 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
          * the main thread) and Android ends the app.
          */
         fun start(context: Context, fromForeground: Boolean = false) {
-            val intent = Intent(context, god.kaixen.app.TermuxService::class.java)
+            val intent = Intent(context, god.kernex.app.TermuxService::class.java)
             if (fromForeground) {
                 try {
                     context.startService(intent)
@@ -96,7 +96,7 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, god.kaixen.app.TermuxService::class.java).setAction(ACTION_STOP_SERVICE)
+            val intent = Intent(context, god.kernex.app.TermuxService::class.java).setAction(ACTION_STOP_SERVICE)
             context.startService(intent)
         }
 
@@ -266,7 +266,7 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
         )
 
         // Exit action
-        val exitIntent = Intent(this, god.kaixen.app.TermuxService::class.java).setAction(ACTION_STOP_SERVICE)
+        val exitIntent = Intent(this, god.kernex.app.TermuxService::class.java).setAction(ACTION_STOP_SERVICE)
         val exitPendingIntent = PendingIntent.getService(
             this, 1, exitIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -274,7 +274,7 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
 
         // WakeLock toggle action
         val wakeAction = if (wakeLockHeld) ACTION_WAKE_UNLOCK else ACTION_WAKE_LOCK
-        val toggleWakeLockIntent = Intent(this, god.kaixen.app.TermuxService::class.java).setAction(wakeAction)
+        val toggleWakeLockIntent = Intent(this, god.kernex.app.TermuxService::class.java).setAction(wakeAction)
         val wakePendingIntent = PendingIntent.getService(
             this, 2, toggleWakeLockIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -285,7 +285,7 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
         val priority = if (wakeLockHeld) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Aixen")
+            .setContentTitle("Kernex")
             .setContentText(notificationText)
             .setSmallIcon(R.drawable.ic_notif_antigem)
             .setContentIntent(pendingIntent)

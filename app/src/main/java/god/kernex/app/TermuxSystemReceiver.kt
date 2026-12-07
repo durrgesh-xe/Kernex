@@ -1,8 +1,8 @@
-package god.kaixen.app
+package god.kernex.app
 
 import ai.antigem.data.receiver.TermuxSystemReceiver as CoreSystemReceiver
 
 /**
- * Direct god.kaixen.app.TermuxSystemReceiver implementation for storage and style reloads.
+ * Direct god.kernex.app.TermuxSystemReceiver implementation for storage and style reloads.
  */
 class TermuxSystemReceiver : CoreSystemReceiver()

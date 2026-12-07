@@ -1,11 +1,10 @@
 {
-  "version_code": 4,
-  "version_name": "1.0.3",
+  "version_code": 5,
+  "version_name": "1.0.4",
   "min_supported_version_code": 1,
   "changelog": [
-    "Added automatic on-device SpeechRecognizer fallback for Live Dictation and Transcribe when Antigravity speech quota is exhausted or unavailable",
-    "Fixed AI reply markdown and expanded Thinking text falling back to system font instead of applying Aixen's selected app font",
-    "Eliminated sidebar chat drawer blinking on open/cancel/reopen and added a subtle top ambient shade synced with the active background animation"
+    "Rebranded app to Kernex (package god.kernex) with updated twin-sparkle launcher, adaptive, notification, and splash icons",
+    "Migrated repository and in-app updater directly to durrgesh-xe/Kernex with automatic ARM64 / Universal APK selection and CI nightly updates"
   ],
   "is_critical": false
 }

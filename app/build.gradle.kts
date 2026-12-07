@@ -86,15 +86,31 @@ val appRelease: ReleaseVersion = betaRelease?.let { beta ->
     else beta
 } ?: stableRelease
 
-val appVersionCode = appRelease.code
-val appVersionName = appRelease.name
-val isBetaBuild = appRelease.isBeta
+val ciVersionCode = (findProperty("versionCodeOverride") as String?)?.trim()?.toIntOrNull()
+val ciVersionName = (findProperty("versionNameOverride") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+val appVersionCode = ciVersionCode ?: appRelease.code
+val appVersionName = ciVersionName ?: appRelease.name
+val isBetaBuild = if (ciVersionName != null) ciVersionName.contains("beta", ignoreCase = true) else appRelease.isBeta
 
 // The IDE bridge (Go) reports the same version as the app: its build embeds a copy of version.json, refreshed here on
-// every Gradle build so the two can never differ and nobody has to remember it (it picks the newer release the same way).
-val syncBridgeVersion by tasks.registering(Copy::class) {
-    from(versionFile)
-    into(rootProject.file("agy_ide_bridge/pkg/buildinfo"))
+// every Gradle build so the two can never differ and nobody has to remember it.
+val syncBridgeVersion by tasks.registering {
+    val outFile = rootProject.file("agy_ide_bridge/pkg/buildinfo/version.json")
+    inputs.property("versionCode", appVersionCode)
+    inputs.property("versionName", appVersionName)
+    inputs.file(versionFile)
+    outputs.file(outFile)
+    doLast {
+        outFile.parentFile.mkdirs()
+        if (ciVersionCode != null || ciVersionName != null) {
+            val safeName = appVersionName.replace("\"", "")
+            outFile.writeText(
+                """{"version_code":$appVersionCode,"version_name":"$safeName","min_supported_version_code":1,"changelog":["Kernex CI build"],"is_critical":false}""" + "\n"
+            )
+        } else {
+            versionFile.copyTo(outFile, overwrite = true)
+        }
+    }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(syncBridgeVersion) }
 
@@ -146,7 +162,7 @@ val netcapArch = if (isX86) "amd64" else "arm64"
 val netcapAsset = (netcapPin["assets"] as? Map<*, *>)?.get(netcapArch) as? Map<*, *>
 val netcapSha256 = netcapAsset?.get("sha256") as? String
 val netcapSize = (netcapAsset?.get("size") as? Number)?.toLong() ?: 0L
-val netcapUrl = "https://github.com/antigem/antigem/releases/download/netcap-v$netcapVersion/netcap-$netcapVersion-android-$netcapArch.xz"
+val netcapUrl = "https://github.com/durrgesh-xe/Kernex/releases/download/netcap-v$netcapVersion/netcap-$netcapVersion-android-$netcapArch.xz"
 
 // the APK's name suffix in a release
 val abiOnly64 = (findProperty("arm64Only") as String?)?.trim()?.lowercase() == "true"
@@ -162,7 +178,7 @@ android {
     compileSdk = 37
     compileSdkMinor = 1
     defaultConfig {
-        applicationId = "god.kaixen"
+        applicationId = "god.kernex"
         minSdk = 24
         targetSdk = 28
         versionCode = appVersionCode
@@ -192,8 +208,8 @@ android {
 
     // the glibc runtime of this build's CPU (assets/glibc-min-<abi>.tar.xz)
     sourceSets.getByName("main").assets.srcDir("src/abi/$targetAbi/assets")
-    // a beta release is "AntiGem Beta" on the home screen (src/beta/res); debug builds stay "AntiGem Dev"
-    if (isBetaBuild) sourceSets.getByName("release").res.srcDir("src/beta/res")
+    // a local beta release (not CI push nightly) shows "Kernex Beta" on the home screen (src/beta/res); debug stays "Kernex Dev"
+    if (isBetaBuild && ciVersionName == null) sourceSets.getByName("release").res.srcDir("src/beta/res")
 
     signingConfigs {
         val releaseKeystoreEnv = System.getenv("KEYSTORE_PATH")
@@ -217,7 +233,7 @@ android {
     }
 
     // Local ports differ per app so they can all run side by side: com.termux uses 1234/1235/8765,
-    // ai.antigem uses 1236/1237/8767, Aixen release (god.kaixen) uses 1536/1537/8967, debug (god.kaixdv) 1538/1539/8968
+    // ai.antigem uses 1236/1237/8767, Kernex release (god.kernex) uses 1536/1537/8967, debug (god.kernxd) 1538/1539/8968
     buildTypes {
         debug {
             buildConfigField("int", "BRIDGE_PORT", "1538")
@@ -250,8 +266,8 @@ android {
     }
 
     base {
-        // aixen, aixen-arm64, aixen-chroot or aixen-x86_64
-        archivesName.set("aixen$apkSuffix")
+        // kernex, kernex-arm64, kernex-chroot or kernex-x86_64
+        archivesName.set("kernex$apkSuffix")
     }
 
     compileOptions {
@@ -1161,7 +1177,9 @@ val checkVersionJson = tasks.register<CheckVersionJsonTask>("checkVersionJson") 
     versionJson.set(versionFile)
     repoDir.set(rootProject.layout.projectDirectory)
 }
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(checkVersionJson) }
+if (ciVersionCode == null) {
+    tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(checkVersionJson) }
+}
 
 androidComponents {
     onVariants { variant ->
@@ -1169,9 +1187,9 @@ androidComponents {
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateStrings, GenerateStringsTask::outputDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::outputDir)
 
-        // Debug builds are their own app, god.kaixdv ("Aixen Dev"), so they install next to the release one. It must
+        // Debug builds are their own app, god.kernxd ("Kernex Dev"), so they install next to the release one. It must
         // have the length of com.termux (10): the Termux packages are rewritten for it byte for byte.
-        if (variant.buildType == "debug" && !isX86) variant.applicationId.set("god.kaixdv")
+        if (variant.buildType == "debug" && !isX86) variant.applicationId.set("god.kernxd")
 
         val amBuildType = if (variant.buildType == "release") "release" else "debug"
         val termuxAm = tasks.register<TermuxAmAssetTask>("termuxAm${variant.name.replaceFirstChar { it.uppercase() }}") {

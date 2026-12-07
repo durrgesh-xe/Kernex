@@ -1,15 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notifications: Aixen geometric "A" mark, white 24dp glyph tinted by the system. -->
+<!-- Notifications & in-app logo mark: Kernex twin-sparkle silhouette, 24dp monochrome glyph. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M12,3 L20.5,20.5 L17,20.5 L15,16 L9,16 L7,20.5 L3.5,20.5 Z M12,8 L10,13.5 L14,13.5 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,17.3 L13.8,19.4 L12,21.5 L10.2,19.4 Z" />
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.28"
+        android:scaleY="1.28">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.92"
+            android:strokeLineJoin="round"
+            android:pathData="M 47.92,22.64 C 52.41,39.28 56.56,43.43 73.20,47.92 C 56.56,52.41 52.41,56.56 47.92,73.20 C 43.43,56.56 39.28,52.41 22.64,47.92 C 39.28,43.43 43.43,39.28 47.92,22.64 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.92"
+            android:strokeLineJoin="round"
+            android:pathData="M 72.56,61.30 C 74.56,68.72 76.40,70.56 83.82,72.56 C 76.40,74.56 74.56,76.40 72.56,83.82 C 70.56,76.40 68.72,74.56 61.30,72.56 C 68.72,70.56 70.56,68.72 72.56,61.30 Z" />
+    </group>
 </vector>

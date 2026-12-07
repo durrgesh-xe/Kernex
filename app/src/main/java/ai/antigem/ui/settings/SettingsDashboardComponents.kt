@@ -226,7 +226,7 @@ internal fun SettingsDashboardHeader(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Material 3 Expressive · Aixen",
+                text = "Material 3 Expressive · Kernex",
                 fontSize = 11.5.sp,
                 color = primaryText.copy(alpha = 0.62f),
                 maxLines = 1,

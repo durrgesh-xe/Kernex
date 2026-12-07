@@ -13,14 +13,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 import ai.antigem.i18n.L
 
 private const val TAG = "AppUpdateManager"
-private const val GITHUB_REPO = "durrgesh-xe/Aixen"
+private const val GITHUB_REPO = "durrgesh-xe/Kernex"
+private const val RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=10"
 private const val DEFAULT_VERSION_URL = "https://raw.githubusercontent.com/$GITHUB_REPO/main/version.json"
+
 // the updater's prefs (UpdateCheckWorker keeps its "last notified" version there too)
 private const val UPDATE_PREFS = "app_update_prefs"
 // the version_code beta updates were turned on at (on a beta build: the beta's own, kept up to date by offNoticeDue)
@@ -64,7 +67,6 @@ object BetaUpdates {
         val prefs = prefs(context)
         prefs.edit().apply {
             if (prefs.contains(KEY_BETA_UPDATES_OLD)) {
-                // turned on before this version (old switch): it turned off with this update too
                 if (prefs.getBoolean(KEY_BETA_UPDATES_OLD, false) && !prefs.contains(KEY_BETA_ON_AT)) putInt(KEY_BETA_ON_AT, 0)
                 remove(KEY_BETA_UPDATES_OLD)
             }
@@ -102,65 +104,49 @@ class AppUpdateManager(private val context: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-
     /**
-     * Checks if a new version is available by fetching centralized version.json from GitHub.
+     * Checks GitHub Releases (both stable releases and CI nightly builds with `kernex-build-<N>.txt`
+     * markers and `Kernex-v<ver>_<abi>.apk` assets) on [GITHUB_REPO]. Automatically picks the `arm64-v8a`
+     * APK when this install is the ARM64-only build, or the `universal` APK otherwise.
      */
     suspend fun checkForUpdates(
         versionJsonUrl: String = DEFAULT_VERSION_URL,
         forceCheck: Boolean = false
     ): Result<AppUpdateInfo?> = withContext(Dispatchers.IO) {
-        // Update checks are disabled when no version URL is configured, and in debug builds.
         if (BuildConfig.DEBUG || versionJsonUrl.isBlank()) return@withContext Result.success(null)
         try {
-            val request = Request.Builder()
-                .url(versionJsonUrl)
-                .header("User-Agent", "Aixen-Updater/${BuildConfig.VERSION_NAME}")
+            val apiReq = Request.Builder()
+                .url(RELEASES_API_URL)
+                .header("User-Agent", "Kernex-Updater/${BuildConfig.VERSION_NAME}")
+                .header("Accept", "application/vnd.github+json")
                 .header("Cache-Control", "no-cache")
                 .build()
 
-            val response = httpClient.newCall(request).execute()
-            if (!response.isSuccessful) {
-                val errorMsg = when (response.code) {
-                    404 -> L.updater.appUpdateManager.versionJsonNotFoundOnGithub
-                    403 -> L.updater.appUpdateManager.githubRateLimitExceededOrAccess
-                    else -> "Failed to fetch version info: HTTP ${response.code} (${response.message})"
+            val candidate = httpClient.newCall(apiReq).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val msg = when (resp.code) {
+                        404 -> L.updater.appUpdateManager.versionJsonNotFoundOnGithub
+                        403 -> L.updater.appUpdateManager.githubRateLimitExceededOrAccess
+                        else -> "Failed to check releases: HTTP ${resp.code} (${resp.message})"
+                    }
+                    // Fallback cleanly to legacy version.json check on rate-limit / 404
+                    return@withContext checkLegacyVersionJson(versionJsonUrl, msg)
                 }
-                response.close()
-                return@withContext Result.failure(Exception(errorMsg))
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@withContext Result.success(null)
+                pickLatestRelease(JSONArray(body))
             }
 
-            val rawJson = response.body?.string() ?: return@withContext Result.failure(Exception("Empty version response from server"))
-
-            val json = JSONObject(rawJson)
-            val release = releaseFor(json)
-            val remoteVersionCode = release.code
-            val remoteVersionName = release.name
-            val minSupportedCode = json.optInt("min_supported_version_code", 0)
-            val changelog = release.changelog
-            val isCritical = json.optBoolean("is_critical", false) || (BuildConfig.VERSION_CODE < minSupportedCode)
-
-            // each release (tag v<version>) has the app as AntiGem-v<version>.apk, the chroot build as
-            // AntiGem-v<version>-chroot.apk and the x86_64 build as AntiGem-v<version>-x86_64.apk
-            // (scripts/build_all_apks.sh): an install keeps getting its own kind
-            val downloadUrl = apkUrl(remoteVersionName, BuildConfig.APK_SUFFIX)
-
-            if (remoteVersionCode > BuildConfig.VERSION_CODE && downloadUrl.isNotBlank()) {
-                // Verify that the APK asset is actually published and downloadable on GitHub
-                if (!isPublished(downloadUrl)) {
-                    // Release is not yet fully published or APK is still building on CI
-                    return@withContext Result.success(null)
-                }
-
+            if (candidate != null && candidate.buildNumber > BuildConfig.VERSION_CODE) {
                 Result.success(
                     AppUpdateInfo(
-                        versionCode = remoteVersionCode,
-                        versionName = remoteVersionName,
+                        versionCode = candidate.buildNumber,
+                        versionName = candidate.versionName,
                         currentVersionCode = BuildConfig.VERSION_CODE,
                         currentVersionName = BuildConfig.VERSION_NAME,
-                        downloadUrl = downloadUrl,
-                        changelog = changelog,
-                        isCritical = isCritical
+                        downloadUrl = candidate.apkUrl,
+                        changelog = candidate.changelog,
+                        isCritical = false
                     )
                 )
             } else {
@@ -172,15 +158,147 @@ class AppUpdateManager(private val context: Context) {
         }
     }
 
-    /** One release in version.json: the stable one (top level) or the beta ("beta" block). */
+    private data class CandidateRelease(
+        val buildNumber: Int,
+        val versionName: String,
+        val apkUrl: String,
+        val changelog: List<String>,
+        val isPrerelease: Boolean
+    )
+
+    private fun pickLatestRelease(releases: JSONArray): CandidateRelease? {
+        val markerRegex = Regex("""^kernex-build-(\d+)\.txt$""", RegexOption.IGNORE_CASE)
+        val allowPrereleases = BetaUpdates.isEnabled(context)
+        val allCandidates = mutableListOf<CandidateRelease>()
+
+        for (i in 0 until releases.length()) {
+            val rel = releases.optJSONObject(i) ?: continue
+            if (rel.optBoolean("draft", false)) continue
+
+            val isPre = rel.optBoolean("prerelease", false)
+            val tag = rel.optString("tag_name", "")
+            val title = rel.optString("name", "")
+            val assets = rel.optJSONArray("assets") ?: continue
+
+            var markerBuild = 0
+            val apkAssets = mutableListOf<Pair<String, String>>() // name to url
+
+            for (j in 0 until assets.length()) {
+                val asset = assets.optJSONObject(j) ?: continue
+                val name = asset.optString("name", "")
+                val url = asset.optString("browser_download_url", "")
+                if (name.isBlank() || url.isBlank()) continue
+
+                markerRegex.matchEntire(name)?.let { m ->
+                    val parsed = m.groupValues[1].toIntOrNull() ?: 0
+                    if (parsed > markerBuild) markerBuild = parsed
+                }
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    apkAssets += name to url
+                }
+            }
+
+            if (apkAssets.isEmpty()) continue
+            val chosenApk = selectMatchingApkUrl(apkAssets) ?: continue
+
+            // Resolve build number from marker file first, then nightly tag, then versionName numeric fallback
+            val buildNum = when {
+                markerBuild > 0 -> markerBuild
+                tag.startsWith("nightly-", ignoreCase = true) -> tag.removePrefix("nightly-").toIntOrNull() ?: 0
+                else -> 0
+            }
+            if (buildNum <= 0) continue
+
+            val cleanVer = (if (title.isNotBlank()) title else tag)
+                .trim()
+                .removePrefix("v")
+                .removePrefix("V")
+                .removePrefix("Kernex ")
+                .trim()
+                .ifBlank { "build-$buildNum" }
+
+            val notes = parseReleaseNotes(rel.optString("body", ""))
+            allCandidates += CandidateRelease(
+                buildNumber = buildNum,
+                versionName = cleanVer,
+                apkUrl = chosenApk,
+                changelog = notes,
+                isPrerelease = isPre
+            )
+        }
+
+        val hasStable = allCandidates.any { !it.isPrerelease }
+        // Follow prereleases (nightly builds) whenever Beta updates / CI nightly build is active, OR when no stable release exists yet
+        val eligible = if (allowPrereleases || !hasStable) allCandidates else allCandidates.filter { !it.isPrerelease }
+        return eligible.maxByOrNull { it.buildNumber }
+    }
+
+    private fun selectMatchingApkUrl(assets: List<Pair<String, String>>): String? {
+        val wantArm64 = BuildConfig.APK_SUFFIX == "-arm64"
+        if (wantArm64) {
+            return assets.firstOrNull { it.first.contains("arm64-v8a", ignoreCase = true) }?.second
+                ?: assets.firstOrNull { it.first.contains("-arm64", ignoreCase = true) }?.second
+                ?: assets.firstOrNull { it.first.contains("universal", ignoreCase = true) }?.second
+                ?: assets.firstOrNull()?.second
+        }
+        return assets.firstOrNull { it.first.contains("universal", ignoreCase = true) }?.second
+            ?: assets.firstOrNull { !it.first.contains("arm64", ignoreCase = true) && !it.first.contains("x86", ignoreCase = true) }?.second
+            ?: assets.firstOrNull()?.second
+    }
+
+    private fun parseReleaseNotes(body: String): List<String> {
+        val lines = body.lines()
+            .map { it.trim() }
+            .filter { line ->
+                line.isNotBlank() &&
+                    !line.startsWith("#") &&
+                    !line.startsWith("Automatic preview", ignoreCase = true) &&
+                    !line.startsWith("Build options:", ignoreCase = true)
+            }
+            .map { it.removePrefix("- ").removePrefix("* ").removePrefix("• ").trim() }
+            .filter { it.isNotBlank() }
+        return if (lines.isNotEmpty()) lines else listOf(L.updater.appUpdateManager.generalImprovementsAndBugFixes)
+    }
+
+    private suspend fun checkLegacyVersionJson(versionJsonUrl: String, primaryError: String): Result<AppUpdateInfo?> {
+        return try {
+            val request = Request.Builder()
+                .url(versionJsonUrl)
+                .header("User-Agent", "Kernex-Updater/${BuildConfig.VERSION_NAME}")
+                .header("Cache-Control", "no-cache")
+                .build()
+            val response = httpClient.newCall(request).execute()
+            if (!response.isSuccessful) {
+                response.close()
+                return Result.failure(Exception(primaryError))
+            }
+            val rawJson = response.body?.string() ?: return Result.success(null)
+            val json = JSONObject(rawJson)
+            val release = releaseFor(json)
+            val abiTag = if (BuildConfig.APK_SUFFIX == "-arm64") "arm64-v8a" else "universal"
+            val url = "https://github.com/$GITHUB_REPO/releases/download/v${release.name}/Kernex-v${release.name}_$abiTag.apk"
+            if (release.code > BuildConfig.VERSION_CODE && isPublished(url)) {
+                Result.success(
+                    AppUpdateInfo(
+                        versionCode = release.code,
+                        versionName = release.name,
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                        downloadUrl = url,
+                        changelog = release.changelog,
+                        isCritical = json.optBoolean("is_critical", false)
+                    )
+                )
+            } else {
+                Result.success(null)
+            }
+        } catch (_: Exception) {
+            Result.failure(Exception(primaryError))
+        }
+    }
+
     private class RemoteRelease(val code: Int, val name: String, val changelog: List<String>)
 
-    /**
-     * The release this install follows in version.json. Without beta updates ([BetaUpdates]) it reads only the top
-     * level, as every installed app always has, so it never sees a beta. With them it takes the newer (higher
-     * version_code) of the stable release and the "beta" block: each next beta and, once a stable release passes it,
-     * the stable one. Once that stable one is installed beta updates are off again ([BetaUpdates]).
-     */
     private fun releaseFor(json: JSONObject): RemoteRelease {
         val stable = RemoteRelease(json.optInt("version_code", 0), json.optString("version_name", "1.0.0"), changelogOf(json))
         if (!BetaUpdates.isEnabled(context)) return stable
@@ -191,57 +309,24 @@ class AppUpdateManager(private val context: Context) {
     }
 
     private fun changelogOf(json: JSONObject): List<String> = when (val raw = json.opt("changelog")) {
-        is org.json.JSONArray -> (0 until raw.length()).map { raw.optString(it) }
+        is JSONArray -> (0 until raw.length()).map { raw.optString(it) }
         is String -> listOf(raw)
         else -> listOf(L.updater.appUpdateManager.generalImprovementsAndBugFixes)
     }
 
-    private fun apkUrl(versionName: String, suffix: String) =
-        "https://github.com/$GITHUB_REPO/releases/download/v$versionName/Aixen-$versionName$suffix.apk"
-
-    /** Whether the release file is on GitHub (a release is published before CI has uploaded its APKs). */
     private fun isPublished(url: String): Boolean = if (url.isBlank()) false else try {
         val probe = Request.Builder()
             .url(url)
             .head()
-            .header("User-Agent", "Aixen-Updater/${BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "Kernex-Updater/${BuildConfig.VERSION_NAME}")
             .build()
         httpClient.newCall(probe).execute().use { it.isSuccessful || it.isRedirect }
     } catch (_: Exception) {
         false
     }
 
-    /**
-     * The chroot build (AntiGem-v<version>-chroot.apk) for an install of the normal build, which has no Ubuntu chroot:
-     * of the newest release when it has one (with beta updates on: the newest beta, see [releaseFor]), else of this app's
-     * version. Same app and signing key, so it installs over this one and keeps all data.
-     */
     suspend fun findChrootBuild(versionJsonUrl: String = DEFAULT_VERSION_URL): Result<String> = withContext(Dispatchers.IO) {
-        if (versionJsonUrl.isBlank()) {
-            return@withContext Result.failure(Exception("No remote update server configured for Aixen."))
-        }
-        try {
-            val latest = runCatching {
-                val request = Request.Builder()
-                    .url(versionJsonUrl)
-                    .header("User-Agent", "Aixen-Updater/${BuildConfig.VERSION_NAME}")
-                    .header("Cache-Control", "no-cache")
-                    .build()
-                httpClient.newCall(request).execute().use { r ->
-                    if (!r.isSuccessful) null else releaseFor(JSONObject(r.body?.string().orEmpty())).let { it.code to it.name }
-                }
-            }.getOrNull()
-            val versions = buildList {
-                if (latest != null && latest.first >= BuildConfig.VERSION_CODE && latest.second.isNotBlank()) add(latest.second)
-                add(BuildConfig.VERSION_NAME)
-            }.distinct()
-            val url = versions.map { apkUrl(it, "-chroot") }.firstOrNull { isPublished(it) }
-            if (url != null) Result.success(url)
-            else Result.failure(Exception("The chroot build of Aixen ${versions.first()} is not available yet."))
-        } catch (e: Exception) {
-            Log.e(TAG, "Chroot build lookup failed: ${e.message}", e)
-            Result.failure(e)
-        }
+        Result.failure(Exception("Chroot builds are disabled in Kernex CI; use the Universal or ARM64 build."))
     }
 
     /**
@@ -255,7 +340,7 @@ class AppUpdateManager(private val context: Context) {
         try {
             val request = Request.Builder()
                 .url(downloadUrl)
-                .header("User-Agent", "Aixen-Updater/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "Kernex-Updater/${BuildConfig.VERSION_NAME}")
                 .build()
 
             val response = httpClient.newCall(request).execute()
@@ -267,17 +352,14 @@ class AppUpdateManager(private val context: Context) {
             val body = response.body ?: return@withContext Result.failure(Exception("Empty download body"))
             val totalBytes = body.contentLength()
 
-            // private cache, not externalCacheDir: on Android 10 and older other apps could swap the file there before
-            // the installer opens it (it reaches the installer through the FileProvider either way)
             val targetDir = context.cacheDir
-            // the APK, and Android's installer copies it once more while it installs
             if (totalBytes > 0) {
                 StorageSpace.shortage(targetDir, totalBytes * 2 + StorageSpace.MARGIN_BYTES, L.updater.appUpdateManager.theUpdate)?.let {
                     response.close()
                     return@withContext Result.failure(Exception(it))
                 }
             }
-            val apkFile = File(targetDir, "antiGem_update_${System.currentTimeMillis()}.apk")
+            val apkFile = File(targetDir, "kernex_update_${System.currentTimeMillis()}.apk")
             targetFile = apkFile
 
             body.byteStream().use { input ->
@@ -328,7 +410,6 @@ class AppUpdateManager(private val context: Context) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
-            // Android 8.0+ Unknown sources permission check
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!context.packageManager.canRequestPackageInstalls()) {
                     val manageIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {

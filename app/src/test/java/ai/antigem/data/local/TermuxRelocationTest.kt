@@ -49,17 +49,17 @@ class TermuxRelocationTest {
             "-n com.termux/com.termux.app.TermuxOpenReceiver\n" +
             "app_process / com.termux.x11.Loader; am broadcast -a com.termux.x11.CHANGE_PREFERENCE -p com.termux.x11\n"
         val bytes = text.toByteArray()
-        val full = String(TermuxRelocation.rewrite(bytes, "god.kaixen"))
+        val full = String(TermuxRelocation.rewrite(bytes, "god.kernex"))
         assertEquals(
-            "#!/data/data/god.kaixen/files/usr/bin/sh\nexec app_process / com.termux.termuxam.Am\n" +
-                "-n god.kaixen/god.kaixen.app.TermuxOpenReceiver\n" +
-                "app_process / com.termux.x11.Loader; am broadcast -a com.termux.x11.CHANGE_PREFERENCE -p god.kaixen.x11\n",
+            "#!/data/data/god.kernex/files/usr/bin/sh\nexec app_process / com.termux.termuxam.Am\n" +
+                "-n god.kernex/god.kernex.app.TermuxOpenReceiver\n" +
+                "app_process / com.termux.x11.Loader; am broadcast -a com.termux.x11.CHANGE_PREFERENCE -p god.kernex.x11\n",
             full
         )
-        val paths = String(TermuxRelocation.rewrite(bytes, "god.kaixen", pathsOnly = true))
+        val paths = String(TermuxRelocation.rewrite(bytes, "god.kernex", pathsOnly = true))
         assertEquals(
-            "#!/data/data/god.kaixen/files/usr/bin/sh\nexec app_process / com.termux.termuxam.Am\n" +
-                "-n com.termux/god.kaixen.app.TermuxOpenReceiver\n" +
+            "#!/data/data/god.kernex/files/usr/bin/sh\nexec app_process / com.termux.termuxam.Am\n" +
+                "-n com.termux/god.kernex.app.TermuxOpenReceiver\n" +
                 "app_process / com.termux.x11.Loader; am broadcast -a com.termux.x11.CHANGE_PREFERENCE -p com.termux.x11\n",
             paths
         )
@@ -91,15 +91,15 @@ class TermuxRelocationTest {
     /** The scripts written into the Linux system (apt hook, dpkg wrapper) must be valid shell; copies land in build/. */
     @Test
     fun generatedScriptsAreValidShell() {
-        val prefix = "/data/data/god.kaixen/files/usr"
+        val prefix = "/data/data/god.kernex/files/usr"
         val relocator = "$prefix/libexec/antigem/relocate-debs"
         val out = File("build/generated-test-scripts").apply { mkdirs() }
         val scripts = mapOf(
-            "relocate-debs" to TermuxRelocation.relocateScript(prefix, "god.kaixen"),
+            "relocate-debs" to TermuxRelocation.relocateScript(prefix, "god.kernex"),
             "dpkg" to TermuxRelocation.dpkgWrapper(prefix, relocator),
-            "termux-api" to LocalEnvironmentManager.termuxApiDispatcherScript("god.kaixen", external = false, appInstalled = false),
-            "termux-api-external" to LocalEnvironmentManager.termuxApiDispatcherScript("god.kaixen", external = true, appInstalled = true),
-            "termux-api-external-missing" to LocalEnvironmentManager.termuxApiDispatcherScript("god.kaixen", external = true, appInstalled = false)
+            "termux-api" to LocalEnvironmentManager.termuxApiDispatcherScript("god.kernex", external = false, appInstalled = false),
+            "termux-api-external" to LocalEnvironmentManager.termuxApiDispatcherScript("god.kernex", external = true, appInstalled = true),
+            "termux-api-external-missing" to LocalEnvironmentManager.termuxApiDispatcherScript("god.kernex", external = true, appInstalled = false)
         )
         for ((name, text) in scripts) {
             val f = File(out, name).apply { writeText(text) }

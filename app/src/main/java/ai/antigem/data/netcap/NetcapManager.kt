@@ -298,7 +298,7 @@ object NetcapManager {
     private fun download(context: Context, binDir: File, target: File) {
         val dev = if (BuildConfig.DEBUG) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DEV_URL, null) else null
         val arch = if (BuildConfig.TARGET_ABI == "x86_64") "amd64" else "arm64"
-        val aixenUrl = "https://github.com/durrgesh-xe/Aixen/releases/download/netcap-v${BuildConfig.NETCAP_VERSION}/netcap-${BuildConfig.NETCAP_VERSION}-android-$arch.xz"
+        val aixenUrl = "https://github.com/durrgesh-xe/Kernex/releases/download/netcap-v${BuildConfig.NETCAP_VERSION}/netcap-${BuildConfig.NETCAP_VERSION}-android-$arch.xz"
         val urls = dev?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: listOf(aixenUrl, BuildConfig.NETCAP_URL).distinct()
         val total = BuildConfig.NETCAP_SIZE
         val part = File(binDir, "netcap.xz.part")

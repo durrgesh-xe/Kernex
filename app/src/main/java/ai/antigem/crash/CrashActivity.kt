@@ -119,14 +119,14 @@ class CrashActivity : ComponentActivity() {
     }
 
     private fun copy(text: String): Boolean =
-        ai.antigem.data.clipboard.SafeClipboard.copy(this, "Aixen crash report", text)
+        ai.antigem.data.clipboard.SafeClipboard.copy(this, "Kernex crash report", text)
 
     private fun share(text: String) {
         runCatching {
             startActivity(
                 Intent.createChooser(
                     Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, "Aixen crash report")
+                        .putExtra(Intent.EXTRA_SUBJECT, "Kernex crash report")
                         .putExtra(Intent.EXTRA_TEXT, text),
                     L.crash.activity.shareCrashReport
                 )
