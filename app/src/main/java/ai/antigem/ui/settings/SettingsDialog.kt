@@ -9510,9 +9510,8 @@ private fun AboutSubScreen(
             ) {
                 ai.antigem.ui.components.AppIconImage(
                     contentDescription = "Kernex",
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                    showBackground = false,
+                    modifier = Modifier.size(72.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(

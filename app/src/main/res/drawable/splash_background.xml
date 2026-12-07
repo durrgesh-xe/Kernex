@@ -4,14 +4,7 @@
 
     <item
         android:gravity="center"
-        android:width="288dp"
-        android:height="288dp"
+        android:width="180dp"
+        android:height="180dp"
         android:drawable="@drawable/ic_launcher_foreground" />
-
-    <item
-        android:gravity="bottom|center_horizontal"
-        android:width="200dp"
-        android:height="80dp"
-        android:bottom="60dp"
-        android:drawable="@drawable/splash_wordmark" />
 </layer-list>

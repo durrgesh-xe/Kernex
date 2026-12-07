@@ -232,26 +232,34 @@ class AuthPreferences(private val context: Context) {
         fun defaultLocalHubUrl(chroot: Boolean) = if (chroot) DEFAULT_CHROOT_HUB_URL else DEFAULT_HUB_URL
         fun defaultLocalBridgeUrl(chroot: Boolean) = if (chroot) DEFAULT_CHROOT_BRIDGE_HTTP_URL else DEFAULT_BRIDGE_HTTP_URL
 
-        /** The defaults every install used before ports became dedicated to Aixen; saved copies follow the new default. */
+        /** The defaults every install used before ports became dedicated to Kernex; saved copies follow the new default. */
         private val LEGACY_HUB_URLS = setOf(
             "http://127.0.0.1:1235",
             "http://127.0.0.1:1237",
-            "http://127.0.0.1:1239"
+            "http://127.0.0.1:1239",
+            "http://127.0.0.1:1537",
+            "http://127.0.0.1:1539"
         )
         private val LEGACY_BRIDGE_HTTP_URLS = setOf(
             "http://127.0.0.1:1234",
             "http://127.0.0.1:1236",
-            "http://127.0.0.1:1238"
+            "http://127.0.0.1:1238",
+            "http://127.0.0.1:1536",
+            "http://127.0.0.1:1538"
         )
         private val LEGACY_CHROOT_HUB_URLS = setOf(
             "http://127.0.0.1:1335",
             "http://127.0.0.1:1337",
-            "http://127.0.0.1:1339"
+            "http://127.0.0.1:1339",
+            "http://127.0.0.1:1637",
+            "http://127.0.0.1:1639"
         )
         private val LEGACY_CHROOT_BRIDGE_URLS = setOf(
             "http://127.0.0.1:1334",
             "http://127.0.0.1:1336",
-            "http://127.0.0.1:1338"
+            "http://127.0.0.1:1338",
+            "http://127.0.0.1:1636",
+            "http://127.0.0.1:1638"
         )
 
         fun migrateHubUrl(url: String): String = when (url.trimEnd('/')) {

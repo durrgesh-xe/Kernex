@@ -15,9 +15,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import ai.antigem.theme.GeminiTheme
@@ -217,6 +219,8 @@ class MainActivity : ComponentActivity() {
             }
             // the startup splash follows the app's own light / dark mode
             LaunchedEffect(themeMode) { ai.antigem.theme.ThemeManager.syncSystemNightMode(themeMode) }
+            var showLaunchSplash by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+            var splashBlurActive by remember { mutableStateOf(false) }
 
             val requestedMode by chatViewModel.requestedViewMode.collectAsState()
             val initialViewMode = remember {
@@ -484,6 +488,13 @@ class MainActivity : ComponentActivity() {
                     // The first setup, then the app: when the setup's last button is pressed it shrinks away as the app
                     // grows in (a single screen, nothing on top of it)
                     androidx.compose.animation.AnimatedContent(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (splashBlurActive && showLaunchSplash && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                    Modifier.blur(18.dp)
+                                } else Modifier
+                            ),
                         targetState = setupDone,
                         transitionSpec = {
                             (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(420, delayMillis = 140)) +
@@ -1362,6 +1373,13 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                         }
+                    if (showLaunchSplash) {
+                        ai.antigem.design.AppLaunchSplash(
+                            isDark = useDarkTheme,
+                            onBlurBackground = { splashBlurActive = it },
+                            onFinished = { showLaunchSplash = false }
+                        )
+                    }
                     }
                 }
             }

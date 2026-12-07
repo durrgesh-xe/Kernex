@@ -237,12 +237,12 @@ android {
     }
 
     // Local ports differ per app so they can all run side by side: com.termux uses 1234/1235/8765,
-    // ai.antigem uses 1236/1237/8767, Kernex release (god.kernex) uses 1536/1537/8967, debug (god.kernxd) 1538/1539/8968
+    // ai.antigem uses 1236/1237/8767, Aixen uses 1536/1537/8967, Kernex release (god.kernex) uses 1540/1541/8969, debug (god.kernxd) 1542/1543/8970
     buildTypes {
         debug {
-            buildConfigField("int", "BRIDGE_PORT", "1538")
-            buildConfigField("int", "HUB_PORT", "1539")
-            buildConfigField("int", "BROWSER_MCP_PORT", "8968")
+            buildConfigField("int", "BRIDGE_PORT", "1542")
+            buildConfigField("int", "HUB_PORT", "1543")
+            buildConfigField("int", "BROWSER_MCP_PORT", "8970")
             // the Linux bridge for the Ubuntu chroot is packed (see hasChroot)
             buildConfigField("boolean", "HAS_CHROOT", "${hasChroot("debug")}")
             if (file("${rootDir}/debug.keystore").exists()) {
@@ -250,9 +250,9 @@ android {
             }
         }
         release {
-            buildConfigField("int", "BRIDGE_PORT", "1536")
-            buildConfigField("int", "HUB_PORT", "1537")
-            buildConfigField("int", "BROWSER_MCP_PORT", "8967")
+            buildConfigField("int", "BRIDGE_PORT", "1540")
+            buildConfigField("int", "HUB_PORT", "1541")
+            buildConfigField("int", "BROWSER_MCP_PORT", "8969")
             buildConfigField("boolean", "HAS_CHROOT", "${hasChroot("release")}")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -449,6 +449,8 @@ val buildAgyIdeBridge = tasks.register<Exec>("buildAgyIdeBridge") {
   dependsOn(syncBridgeVersion) // the bridge embeds the app's version
   val bridgeSourceDir = layout.projectDirectory.dir("../agy_ide_bridge")
   val rawFile = agyIdeBridgeRaw.get().asFile
+  inputs.property("bridgeVersion", appVersionName)
+  outputs.file(rawFile)
 
   doFirst {
     rawFile.parentFile.mkdirs()
@@ -471,7 +473,7 @@ val buildAgyIdeBridge = tasks.register<Exec>("buildAgyIdeBridge") {
   } else {
     environment("CGO_ENABLED", "0")
   }
-  commandLine("go", "build", "-ldflags=-s -w", "-o", rawFile.absolutePath, "main.go")
+  commandLine("go", "build", "-ldflags=-s -w -X gemini-server/pkg/buildinfo.Override=$appVersionName", "-o", rawFile.absolutePath, "main.go")
 }
 
 // The rooted Ubuntu chroot runs a plain Linux build of the bridge: the Android one asks for Android's linker
@@ -481,6 +483,8 @@ val buildAgyIdeBridgeLinux = tasks.register<Exec>("buildAgyIdeBridgeLinux") {
   dependsOn(syncBridgeVersion)
   val bridgeSourceDir = layout.projectDirectory.dir("../agy_ide_bridge")
   val rawFile = agyIdeBridgeLinuxRaw.get().asFile
+  inputs.property("bridgeVersion", appVersionName)
+  outputs.file(rawFile)
 
   doFirst {
     rawFile.parentFile.mkdirs()
@@ -490,7 +494,7 @@ val buildAgyIdeBridgeLinux = tasks.register<Exec>("buildAgyIdeBridgeLinux") {
   environment("GOOS", "linux")
   environment("GOARCH", if (isX86) "amd64" else "arm64")
   environment("CGO_ENABLED", "0")
-  commandLine("go", "build", "-ldflags=-s -w", "-o", rawFile.absolutePath, "main.go")
+  commandLine("go", "build", "-ldflags=-s -w -X gemini-server/pkg/buildinfo.Override=$appVersionName", "-o", rawFile.absolutePath, "main.go")
 }
 
 // It is packed only into the builds with the Ubuntu chroot (hasChroot): from each variant's own generated folder

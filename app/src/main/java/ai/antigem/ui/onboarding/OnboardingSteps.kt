@@ -246,13 +246,13 @@ private fun WelcomeLogo() {
     val primary = MaterialTheme.colorScheme.primary
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(170.dp)) {
         Box(Modifier.size(170.dp).background(Brush.radialGradient(listOf(primary.copy(alpha = glow), Color.Transparent)), CircleShape))
-        HeroCircle(tint = Color.Transparent, size = 112) {
+        HeroCircle(tint = Color.Transparent, size = 132) {
             ai.antigem.ui.components.AppIconImage(
                 contentDescription = null,
+                showBackground = false,
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(124.dp)
                     .graphicsLayer { translationY = -dy * shift }
-                    .clip(RoundedCornerShape(30.dp))
             )
         }
     }

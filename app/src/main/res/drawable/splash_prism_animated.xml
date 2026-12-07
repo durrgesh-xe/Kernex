@@ -5,34 +5,40 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M54,24 L79,78 L68.5,78 L62.5,64.5 L45.5,64.5 L39.5,78 L29,78 Z M54,39 L48.5,55.5 L59.5,55.5 Z"
-        android:fillType="evenOdd">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="29"
-                android:startY="24"
-                android:endX="79"
-                android:endY="78"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#FF38BDF8" />
-                <item android:offset="0.5" android:color="#FF8B5CF6" />
-                <item android:offset="1.0" android:color="#FFEC4899" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:pathData="M54,68 L59.5,74.5 L54,81 L48.5,74.5 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="48"
-                android:startY="68"
-                android:endX="60"
-                android:endY="81"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#FF38BDF8" />
-                <item android:offset="1.0" android:color="#FFEC4899" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Background-removed Kernex twin-sparkle icon for system cold-start splash -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.84"
+        android:scaleY="0.84">
+        <path
+            android:pathData="M 47.92,22.64 C 52.41,39.28 56.56,43.43 73.20,47.92 C 56.56,52.41 52.41,56.56 47.92,73.20 C 43.43,56.56 39.28,52.41 22.64,47.92 C 39.28,43.43 43.43,39.28 47.92,22.64 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="22.64"
+                    android:startY="22.64"
+                    android:endX="73.20"
+                    android:endY="73.20"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FF34B4F7" />
+                    <item android:offset="0.5" android:color="#FF6366F1" />
+                    <item android:offset="1.0" android:color="#FFEC4899" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M 72.56,61.30 C 74.56,68.72 76.40,70.56 83.82,72.56 C 76.40,74.56 74.56,76.40 72.56,83.82 C 70.56,76.40 68.72,74.56 61.30,72.56 C 68.72,70.56 70.56,68.72 72.56,61.30 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="61.30"
+                    android:startY="61.30"
+                    android:endX="83.82"
+                    android:endY="83.82"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FFF08CE4" />
+                    <item android:offset="1.0" android:color="#FFFFB020" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
 </vector>
