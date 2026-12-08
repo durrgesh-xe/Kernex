@@ -75,7 +75,10 @@ class MainActivity : ComponentActivity() {
     private var twoFingerTapSwallowing = false
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) twoFingerTapSwallowing = false
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            twoFingerTapSwallowing = false
+            ai.antigem.design.background.BackdropTouch.report(ev.x, ev.y)
+        }
         val tap = twoFingerTapDetector.onTouch(ev)
         if (twoFingerTapSwallowing) {
             if (tap) twoFingerTaps.tryEmit(Unit)
@@ -483,9 +486,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (showAnimatedBg) {
+                            val pauseAnimatedBg = setupDone && !showLaunchSplash && !showPageOverview &&
+                                currentViewMode != AppViewMode.CHAT && currentViewMode != AppViewMode.PRIVATE_SPACE
                             ai.antigem.design.background.AnimatedBackground(
                                 type = activeBg.type,
-                                parallax = activeBg.parallax
+                                parallax = activeBg.parallax,
+                                paused = pauseAnimatedBg
                             )
                         }
                     // The first setup, then the app: when the setup's last button is pressed it shrinks away as the app

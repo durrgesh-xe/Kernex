@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -181,16 +182,79 @@ fun AixenFilterTabs(
     isDark: Boolean,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    animationScale: Float = 0.5f
+    animationScale: Float = 0.5f,
+    pagePosition: Float? = null
 ) {
-    val border = panelBorderColor(isDark)
-    M3ConnectedTabBar(
-        items = tabs.indices.toList(),
-        selectedItem = selectedIndex,
-        label = { tabs[it] },
-        isDark = isDark,
-        borderColor = border,
-        modifier = modifier,
-        onSelect = onSelect
+    if (tabs.isEmpty()) return
+    val density = LocalDensity.current
+    val primaryText = if (isDark) DarkTextPrimary else LightTextPrimary
+    val secondaryText = if (isDark) DarkTextSecondary else LightTextSecondary
+    val trackColor = panelBorderColor(isDark)
+    val tabBounds = remember(tabs.size) { mutableStateMapOf<Int, Pair<Float, Int>>() }
+    val targetPos = (pagePosition ?: selectedIndex.toFloat()).coerceIn(0f, (tabs.size - 1).toFloat())
+    val animatedPos by animateFloatAsState(
+        targetValue = targetPos,
+        animationSpec = tween(durationMillis = if (pagePosition != null) 0 else 220, easing = FastOutSlowInEasing),
+        label = "filterTabUnderlinePos"
     )
+    val effectivePos = if (pagePosition != null) targetPos else animatedPos
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(26.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { index, title ->
+                val isSelected = index == selectedIndex
+                Text(
+                    text = title,
+                    fontSize = 15.5.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isSelected) primaryText else secondaryText,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            tabBounds[index] = coords.positionInParent().x to coords.size.width
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSelect(index) }
+                        )
+                        .padding(vertical = 8.dp)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(trackColor)
+            )
+            val lo = kotlin.math.floor(effectivePos).toInt().coerceIn(0, tabs.lastIndex)
+            val hi = kotlin.math.ceil(effectivePos).toInt().coerceIn(0, tabs.lastIndex)
+            val frac = (effectivePos - lo).coerceIn(0f, 1f)
+            val loBounds = tabBounds[lo]
+            val hiBounds = tabBounds[hi]
+            if (loBounds != null && hiBounds != null) {
+                val xPx = loBounds.first + (hiBounds.first - loBounds.first) * frac
+                val wPx = loBounds.second + (hiBounds.second - loBounds.second) * frac
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(xPx.roundToInt(), 0) }
+                        .width(with(density) { wPx.toDp() })
+                        .height(3.5.dp)
+                        .clip(CircleShape)
+                        .background(AccentGradient)
+                )
+            }
+        }
+    }
 }

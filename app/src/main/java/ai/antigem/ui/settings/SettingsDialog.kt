@@ -5,6 +5,8 @@ import ai.antigem.design.AixenSwitch
 import ai.antigem.theme.pageWallpaper
 import ai.antigem.theme.chatPartBackground
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.ClaudeAccent
@@ -613,6 +615,17 @@ fun SettingsDialog(
                 transparency = ai.antigem.design.AixenDesignState.glassBlurTransparency,
                 borderWidth = 0.dp
             )
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+                        if (down != null) {
+                            ai.antigem.design.background.BackdropTouch.report(down.position.x, down.position.y)
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Column(
@@ -771,54 +784,81 @@ fun SettingsDialog(
                         PetEditScreen(ai.antigem.ui.components.pet.PetKind.of(petEditId))
                     }
 
-                    SettingsSection.THEMES, SettingsSection.APPEARANCE -> Column(modifier = Modifier.fillMaxSize()) {
-                        ai.antigem.design.AixenFilterTabs(
-                            tabs = listOf("Appearance", "Background"),
-                            selectedIndex = appearanceSubTab.coerceIn(0, 1),
-                            isDark = isDark,
-                            onSelect = { appearanceSubTab = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 4.dp)
-                        )
-                        when (appearanceSubTab) {
-                            1 -> BackgroundTabContent(
+                    SettingsSection.THEMES, SettingsSection.APPEARANCE -> {
+                        val subTabs = listOf("Appearance", "Background")
+                        val subPagerState = rememberPagerState(initialPage = appearanceSubTab.coerceIn(0, 1)) { subTabs.size }
+                        val subScope = rememberCoroutineScope()
+                        LaunchedEffect(appearanceSubTab) {
+                            val target = appearanceSubTab.coerceIn(0, 1)
+                            if (subPagerState.currentPage != target) {
+                                subPagerState.animateScrollToPage(target)
+                            }
+                        }
+                        LaunchedEffect(subPagerState.settledPage) {
+                            if (appearanceSubTab != subPagerState.settledPage) {
+                                appearanceSubTab = subPagerState.settledPage
+                            }
+                        }
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            ai.antigem.design.AixenFilterTabs(
+                                tabs = subTabs,
+                                selectedIndex = subPagerState.currentPage.coerceIn(0, 1),
                                 isDark = isDark,
-                                dashCardBg = cardBg,
-                                borderColor = dashBorderColor,
-                                primaryText = primaryText,
-                                secondaryText = secondaryText
+                                pagePosition = (subPagerState.currentPage + subPagerState.currentPageOffsetFraction).coerceIn(0f, 1f),
+                                onSelect = { idx ->
+                                    appearanceSubTab = idx
+                                    subScope.launch { subPagerState.animateScrollToPage(idx) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 4.dp)
                             )
-                            else -> AppearanceSubScreen(
-                                themeMode = themeMode,
-                                onSetThemeMode = onSetThemeMode,
-                                isDark = isDark,
-                                dashBorderColor = dashBorderColor,
-                                primaryText = primaryText,
-                                secondaryText = secondaryText,
-                                chatFontScale = chatFontScale,
-                                floatingSwitcherOrientation = floatingSwitcherOrientation,
-                                floatingSwitcherItems = floatingSwitcherItems,
-                                floatingSwitcherAutoCollapseSec = floatingSwitcherAutoCollapseSec,
-                                cardBg = cardBg,
-                                cardBorder = cardBorder,
-                                onSetChatFontScale = onSetChatFontScale,
-                                onApplyAppFontScale = onApplyAppFontScale,
-                                onSetFloatingSwitcherOrientation = onSetFloatingSwitcherOrientation,
-                                floatingSwitcherHandleIcon = floatingSwitcherHandleIcon,
-                                onSetFloatingSwitcherHandleIcon = onSetFloatingSwitcherHandleIcon,
-                                onSetFloatingSwitcherItems = onSetFloatingSwitcherItems,
-                                onSetFloatingSwitcherAutoCollapseSec = onSetFloatingSwitcherAutoCollapseSec,
-                                onResetFloatingSwitcherPosition = onResetFloatingSwitcherPosition,
-                                chatHeaderItems = chatHeaderItems,
-                                onSetChatHeaderItems = onSetChatHeaderItems,
-                                groupAgentSteps = groupAgentSteps,
-                                onToggleGroupAgentSteps = onToggleGroupAgentSteps,
-                                groupStepsMin = groupStepsMin,
-                                onSetGroupStepsMin = onSetGroupStepsMin,
-                                showMessageStats = showMessageStats,
-                                onToggleShowMessageStats = onToggleShowMessageStats
-                            )
+                            HorizontalPager(
+                                state = subPagerState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            ) { subPage ->
+                                when (subPage) {
+                                    1 -> BackgroundTabContent(
+                                        isDark = isDark,
+                                        dashCardBg = cardBg,
+                                        borderColor = dashBorderColor,
+                                        primaryText = primaryText,
+                                        secondaryText = secondaryText
+                                    )
+                                    else -> AppearanceSubScreen(
+                                        themeMode = themeMode,
+                                        onSetThemeMode = onSetThemeMode,
+                                        isDark = isDark,
+                                        dashBorderColor = dashBorderColor,
+                                        primaryText = primaryText,
+                                        secondaryText = secondaryText,
+                                        chatFontScale = chatFontScale,
+                                        floatingSwitcherOrientation = floatingSwitcherOrientation,
+                                        floatingSwitcherItems = floatingSwitcherItems,
+                                        floatingSwitcherAutoCollapseSec = floatingSwitcherAutoCollapseSec,
+                                        cardBg = cardBg,
+                                        cardBorder = cardBorder,
+                                        onSetChatFontScale = onSetChatFontScale,
+                                        onApplyAppFontScale = onApplyAppFontScale,
+                                        onSetFloatingSwitcherOrientation = onSetFloatingSwitcherOrientation,
+                                        floatingSwitcherHandleIcon = floatingSwitcherHandleIcon,
+                                        onSetFloatingSwitcherHandleIcon = onSetFloatingSwitcherHandleIcon,
+                                        onSetFloatingSwitcherItems = onSetFloatingSwitcherItems,
+                                        onSetFloatingSwitcherAutoCollapseSec = onSetFloatingSwitcherAutoCollapseSec,
+                                        onResetFloatingSwitcherPosition = onResetFloatingSwitcherPosition,
+                                        chatHeaderItems = chatHeaderItems,
+                                        onSetChatHeaderItems = onSetChatHeaderItems,
+                                        groupAgentSteps = groupAgentSteps,
+                                        onToggleGroupAgentSteps = onToggleGroupAgentSteps,
+                                        groupStepsMin = groupStepsMin,
+                                        onSetGroupStepsMin = onSetGroupStepsMin,
+                                        showMessageStats = showMessageStats,
+                                        onToggleShowMessageStats = onToggleShowMessageStats
+                                    )
+                                }
+                            }
                         }
                     }
 

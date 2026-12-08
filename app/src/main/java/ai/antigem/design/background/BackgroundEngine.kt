@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
@@ -107,7 +108,7 @@ internal fun rememberBackdropClock(running: Boolean = true): State<Float> {
             // Coalesce display refreshes instead of invalidating a full-screen canvas at 120 Hz.
             // Keep the real elapsed time so motion stays the same on 60/90/120 Hz panels.
             elapsed += ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
-            if (elapsed >= 1f / 30f) {
+            if (elapsed >= 1f / 24f) {
               clock.floatValue += elapsed
               elapsed = 0f
             }
@@ -233,7 +234,7 @@ internal fun BackdropCanvas(
 
   // A touch anywhere on the screen sets off this backdrop's click effect (Diwali firework, ink drop, lightning ...).
   if (type.hasClickEffect) {
-    LaunchedEffect(Unit) {
+    LaunchedEffect(type) {
       var seen = BackdropTouch.seq
       snapshotFlow { BackdropTouch.seq }.collect { now ->
         if (now != seen) {
@@ -247,6 +248,7 @@ internal fun BackdropCanvas(
   Canvas(
     modifier = modifier
       .fillMaxSize()
+      .graphicsLayer { }
       .onGloballyPositioned { drawing.origin = it.positionInWindow() },
   ) {
     if (size.minDimension > 0f) {

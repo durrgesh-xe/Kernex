@@ -135,8 +135,8 @@ internal fun DrawScope.drawShapes(t: Float, tilt: Offset, p: BackdropPalette) {
 internal fun DrawScope.drawGrid(t: Float, tilt: Offset, p: BackdropPalette) {
   val w = size.width
   val h = size.height
-  // Limit the number of expensive wave evaluations on large tablets.
-  val gap = maxOf(32.dp.toPx(), w / 24f, h / 38f)
+  // Limit the number of expensive wave evaluations on phones and tablets.
+  val gap = maxOf(38.dp.toPx(), w / 20f, h / 32f)
   val cols = (w / gap).toInt() + 2
   val rows = (h / gap).toInt() + 2
   val ox = tilt.x * 10.dp.toPx() - gap * 0.5f

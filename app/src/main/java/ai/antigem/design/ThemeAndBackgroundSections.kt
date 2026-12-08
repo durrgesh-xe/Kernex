@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -580,7 +581,7 @@ private fun BackgroundTile(
             .clickable(onClick = onClick)
     ) {
         Box(Modifier.fillMaxWidth().height(92.dp)) {
-            Canvas(Modifier.fillMaxWidth().height(92.dp).clipToBounds()) {
+            Canvas(Modifier.fillMaxWidth().height(92.dp).graphicsLayer { }.clipToBounds()) {
                 if (size.minDimension > 0f) drawBackdrop(type, 12f, Offset.Zero, palette, drawing)
             }
             if (BackgroundAnimationSettings.isNewBadge(type)) {

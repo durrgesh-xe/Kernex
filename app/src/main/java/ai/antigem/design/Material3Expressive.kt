@@ -239,28 +239,35 @@ private val ExpressiveIconShapes: List<Shape> = listOf(
     polarLobeShape(5f, 0.100f, (-PI / 2.0).toFloat())
 )
 
+private val epochPermCache = java.util.concurrent.ConcurrentHashMap<Int, IntArray>()
+
+private fun permForEpoch(epoch: Int): IntArray = epochPermCache.getOrPut(epoch) {
+    val count = ExpressiveIconShapes.size
+    val perm = IntArray(count) { it }
+    val rng = Random(epoch.toLong() * 0x9E3779B97F4A7C15UL.toLong() xor 0x517CC1B727220A95L)
+    for (i in count - 1 downTo 1) {
+        val j = rng.nextInt(i + 1)
+        val tmp = perm[i]
+        perm[i] = perm[j]
+        perm[j] = tmp
+    }
+    perm
+}
+
 @Composable
 private fun rememberPermutedExpressiveShape(seed: Any?): Shape {
     val epoch = LocalExpressiveShapeEpoch.current
     val groupSlot = LocalExpressiveGroupSlot.current
     val fallbackHash = currentCompositeKeyHash
     val slot = remember(epoch, groupSlot, seed, fallbackHash) {
-        val count = ExpressiveIconShapes.size
-        val perm = IntArray(count) { it }
-        val rng = Random(epoch.toLong() * 0x9E3779B97F4A7C15UL.toLong() xor 0x517CC1B727220A95L)
-        for (i in count - 1 downTo 1) {
-            val j = rng.nextInt(i + 1)
-            val tmp = perm[i]
-            perm[i] = perm[j]
-            perm[j] = tmp
-        }
+        val perm = permForEpoch(epoch)
         val idx = if (groupSlot >= 0) {
             groupSlot
         } else {
             val h = seed?.hashCode() ?: fallbackHash
             (h xor (h ushr 16)) and 0x7FFFFFFF
         }
-        perm[(idx and 0x7FFFFFFF) % count]
+        perm[(idx and 0x7FFFFFFF) % perm.size]
     }
     return ExpressiveIconShapes[slot]
 }
