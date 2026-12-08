@@ -360,8 +360,11 @@ fun ChatScreen(
     // changes its width; the drawer then moves to whichever position is nearest and can open by itself.
     // Remember where it was before the width changed and put it back once the new layout is in.
     val drawerScreenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    var previousDrawerWidthDp by remember { mutableIntStateOf(drawerScreenWidthDp) }
     val drawerValueBeforeResize = remember(drawerScreenWidthDp) { drawerState.targetValue }
     LaunchedEffect(drawerScreenWidthDp) {
+        if (drawerScreenWidthDp == previousDrawerWidthDp) return@LaunchedEffect
+        previousDrawerWidthDp = drawerScreenWidthDp
         withFrameNanos { }
         withFrameNanos { }
         if (drawerState.currentValue != drawerValueBeforeResize && !drawerState.isAnimationRunning) {

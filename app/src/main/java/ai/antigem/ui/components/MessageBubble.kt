@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +60,29 @@ import java.util.Locale
 import ai.antigem.i18n.L
 import androidx.compose.ui.res.painterResource
 import ai.antigem.R
+
+private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 6.dp)
+
+@Composable
+private fun Modifier.userBubbleGlass(): Modifier {
+    val isDark = ai.antigem.theme.isAppInDarkTheme()
+    val transparency = ai.antigem.design.LocalPanelTransparency.current
+    val f = ((transparency - 10f) / 90f).coerceIn(0f, 1f)
+    val fill = if (isDark) {
+        Color.White.copy(alpha = (0.09f + 0.16f * f).coerceIn(0.09f, 0.25f))
+    } else {
+        Color.White.copy(alpha = (0.48f + 0.34f * f).coerceIn(0.48f, 0.82f))
+    }
+    val border = if (isDark) {
+        Color.White.copy(alpha = 0.22f)
+    } else {
+        ai.antigem.design.panelBorderColor(false)
+    }
+    return this
+        .clip(UserBubbleShape)
+        .background(fill)
+        .border(1.dp, border, UserBubbleShape)
+}
 
 @Composable
 fun MessageBubble(
@@ -144,8 +168,7 @@ fun MessageBubble(
                 Box(
                     modifier = Modifier
                         .widthIn(max = 320.dp)
-                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .userBubbleGlass()
                         // TalkBack: the actions under the bubble are also in its actions menu (no need to open the row).
                         // A heading: TalkBack's heading navigation jumps prompt to prompt in a long chat (the reply follows each)
                         .semantics {
@@ -437,8 +460,7 @@ fun UserMessageBubble(
             modifier = Modifier
                 .widthIn(max = 330.dp)
                 .bringIntoViewRequester(bubbleBringIntoView)
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .userBubbleGlass()
                 // TalkBack: the actions under the bubble are also in its actions menu (no need to open the row).
                 // A heading: TalkBack's heading navigation jumps prompt to prompt in a long chat (the reply follows each)
                 .semantics {
@@ -983,17 +1005,17 @@ fun TokenUsageTelemetryPill(
     val showCost by ai.antigem.data.preferences.ReplyCostSetting.show.collectAsState()
 
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.7f),
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.18f)),
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClickLabel = L.common.details, role = Role.Button) { showDetails = true }
     ) {
         // one line, always: the model name gives way (…) before anything wraps
         Row(
             modifier = Modifier
-                .padding(horizontal = 7.dp, vertical = 3.dp)
+                .padding(horizontal = 8.dp, vertical = 3.dp)
                 // TalkBack: exact counts in words, not "inbox tray 12k, outbox tray 3k, high voltage…"
                 .clearAndSetSemantics {
                     contentDescription = buildList {
@@ -1005,45 +1027,32 @@ fun TokenUsageTelemetryPill(
                     }.joinToString(", ")
                 },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Text(
-                text = "📥 ${formatCompactTokens(usage.promptTokens)}",
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = inputColor,
-                maxLines = 1,
-                softWrap = false
+            UsageMetricChip(
+                icon = R.drawable.sicon_arrow_down,
+                text = formatCompactTokens(usage.promptTokens),
+                color = inputColor
             )
-            Text(
-                text = "📤 ${formatCompactTokens(usage.outputTokens)}",
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = outputColor,
-                maxLines = 1,
-                softWrap = false
+            UsageMetricChip(
+                icon = R.drawable.sicon_arrow_up,
+                text = formatCompactTokens(usage.outputTokens),
+                color = outputColor
             )
             if (usage.cachedTokens > 0) {
-                Text(
-                    text = "⚡ ${formatCompactTokens(usage.cachedTokens)} ($cachePct%)",
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                UsageMetricChip(
+                    icon = R.drawable.sicon_bolt,
+                    text = "${formatCompactTokens(usage.cachedTokens)} ($cachePct%)",
                     color = cacheColor,
-                    maxLines = 1,
-                    softWrap = false
+                    bold = true
                 )
             }
             if (usage.durationMs > 0) {
-                Text(
-                    text = "⏱️ ${formatDuration(usage.durationMs)}",
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
+                UsageMetricChip(
+                    icon = R.drawable.sicon_timer,
+                    text = formatDuration(usage.durationMs),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false
+                    bold = false
                 )
             }
             // what the reply cost, when the agent reports it (OpenCode, Claude) and Settings → Appearance turns it on
@@ -1084,6 +1093,35 @@ fun TokenUsageTelemetryPill(
     }
     if (showDetails) {
         TokenUsageDetailsSheet(usage, onViewPayload) { showDetails = false }
+    }
+}
+
+@Composable
+private fun UsageMetricChip(
+    icon: Int,
+    text: String,
+    color: Color,
+    bold: Boolean = true
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(11.dp)
+        )
+        Text(
+            text = text,
+            fontSize = 10.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+            color = color,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

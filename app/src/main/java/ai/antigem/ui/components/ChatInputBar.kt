@@ -995,7 +995,8 @@ fun ChatInputBar(
                         ),
                         textStyle = TextStyle(
                             fontSize = 15.sp,
-                            lineHeight = 21.sp
+                            lineHeight = 21.sp,
+                            fontFamily = ai.antigem.design.LocalAppFontFamily.current
                         ),
                         // expanded: as tall as the box, longer text scrolls inside
                         lineLimits = if (expanded) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),

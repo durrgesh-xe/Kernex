@@ -29,6 +29,8 @@ import androidx.compose.foundation.selection.selectable
 import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -621,6 +623,39 @@ fun SettingsDialog(
                 .windowInsetsPadding(WindowInsets.imeAnimationTarget)
                 .then(if (searchOpen) Modifier.clearAndSetSemantics { } else Modifier)
         ) {
+            val topTabSections = remember(dashboardTabs) { dashboardTabs.map { it.section } }
+            val isTopLevelTab = currentSection in topTabSections
+            val activeTopIdx = remember(currentSection, topTabSections) {
+                topTabSections.indexOf(topDashboardTabOf(currentSection)).coerceAtLeast(0)
+            }
+            val pagerState = rememberPagerState(initialPage = activeTopIdx) { topTabSections.size }
+
+            LaunchedEffect(activeTopIdx, isTopLevelTab) {
+                if (isTopLevelTab && pagerState.currentPage != activeTopIdx) {
+                    pagerState.animateScrollToPage(activeTopIdx)
+                }
+            }
+            LaunchedEffect(pagerState.settledPage, isTopLevelTab) {
+                if (!isTopLevelTab) return@LaunchedEffect
+                val swipedSection = topTabSections.getOrNull(pagerState.settledPage) ?: return@LaunchedEffect
+                if (swipedSection != currentSection) {
+                    if (serversUnsaved && currentSection == SettingsSection.SERVERS) {
+                        val srvIdx = topTabSections.indexOf(SettingsSection.SERVERS).coerceAtLeast(0)
+                        pagerState.animateScrollToPage(srvIdx)
+                        pendingLeave = { currentSection = swipedSection }
+                    } else {
+                        searchReturn = null
+                        currentSection = swipedSection
+                    }
+                }
+            }
+
+            val displayedSection = if (isTopLevelTab) {
+                topTabSections.getOrElse(pagerState.currentPage) { currentSection }
+            } else {
+                currentSection
+            }
+
             SettingsDashboardHeader(
                 isDark = isDark,
                 primaryText = primaryText,
@@ -631,7 +666,7 @@ fun SettingsDialog(
             )
             DashboardTabRow(
                 tabs = dashboardTabs,
-                selectedSection = currentSection,
+                selectedSection = displayedSection,
                 isDark = isDark,
                 primaryText = primaryText,
                 secondaryText = secondaryText,
@@ -645,10 +680,10 @@ fun SettingsDialog(
                 }
             )
 
-            val isClaudePage = currentSection == SettingsSection.CLAUDE_PAGE && claude != null
-            val isOpenCodePage = currentSection == SettingsSection.OPENCODE_PAGE && openCode != null
-            val isCodexPage = currentSection == SettingsSection.CODEX_PAGE && codex != null
-            val isDshPage = currentSection == SettingsSection.DSH_PAGE && dsh != null
+            val isClaudePage = displayedSection == SettingsSection.CLAUDE_PAGE && claude != null
+            val isOpenCodePage = displayedSection == SettingsSection.OPENCODE_PAGE && openCode != null
+            val isCodexPage = displayedSection == SettingsSection.CODEX_PAGE && codex != null
+            val isDshPage = displayedSection == SettingsSection.DSH_PAGE && dsh != null
             val bannerTitleOverride = when {
                 isClaudePage -> L.settings.dialog.claudeCodeTitle(claudePage.title)
                 isOpenCodePage -> "OpenCode \u00b7 ${openCodePage.title}"
@@ -656,11 +691,11 @@ fun SettingsDialog(
                 isDshPage -> dshPage.title
                 else -> null
             }
-            val canGoBackInTab = (searchReturn == currentSection) ||
-                (currentSection.parent != SettingsSection.MAIN && currentSection != SettingsSection.APPEARANCE)
+            val canGoBackInTab = (searchReturn == displayedSection) ||
+                (displayedSection.parent != SettingsSection.MAIN && displayedSection != SettingsSection.APPEARANCE)
 
             DashboardPageTitleBanner(
-                section = currentSection,
+                section = displayedSection,
                 titleOverride = bannerTitleOverride,
                 canGoBack = canGoBackInTab,
                 isDark = isDark,
@@ -678,23 +713,8 @@ fun SettingsDialog(
                 }
             )
 
-            // Animated Screen Content
-            AnimatedContent(
-                targetState = currentSection,
-                transitionSpec = {
-                    if (targetState != initialState.parent) {
-                        (slideInHorizontally { width -> width } + fadeIn(animationSpec = tween(220)))
-                            .togetherWith(slideOutHorizontally { width -> -width / 4 } + fadeOut(animationSpec = tween(180)))
-                    } else {
-                        (slideInHorizontally { width -> -width / 4 } + fadeIn(animationSpec = tween(220)))
-                            .togetherWith(slideOutHorizontally { width -> width } + fadeOut(animationSpec = tween(180)))
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                label = "SettingsSectionTransition"
-            ) { section ->
+            @Composable
+            fun RenderSettingsSection(section: SettingsSection) {
                 // pages that use the Termux environment's tools: a notice while the Ubuntu chroot runs this phone
                 val termuxOnly = section in TERMUX_ONLY_SECTIONS && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode &&
                     ai.antigem.data.local.chroot.ChrootManager.isActiveNow()
@@ -1160,6 +1180,37 @@ fun SettingsDialog(
                     )
                 }
             }
+
+            if (isTopLevelTab) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f)
+                ) { page ->
+                    val pageSection = topTabSections.getOrNull(page) ?: SettingsSection.APPEARANCE
+                    RenderSettingsSection(pageSection)
+                }
+            } else {
+                AnimatedContent(
+                    targetState = currentSection,
+                    transitionSpec = {
+                        if (targetState != initialState.parent) {
+                            (slideInHorizontally { width -> width } + fadeIn(animationSpec = tween(220)))
+                                .togetherWith(slideOutHorizontally { width -> -width / 4 } + fadeOut(animationSpec = tween(180)))
+                        } else {
+                            (slideInHorizontally { width -> -width / 4 } + fadeIn(animationSpec = tween(220)))
+                                .togetherWith(slideOutHorizontally { width -> width } + fadeOut(animationSpec = tween(180)))
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    label = "SettingsSectionTransition"
+                ) { section ->
+                    RenderSettingsSection(section)
+                }
+            }
         }
         // search over the pages (they stay as they were underneath, so Back from a result finds them unchanged)
         AnimatedVisibility(
@@ -1520,7 +1571,7 @@ private fun rememberGitHubRow(onNavigate: (SettingsSection) -> Unit): SettingsRo
         gh.ghInstalled == true -> L.settings.dialog.signedOut to null
         else -> null to null
     }
-    return SettingsRowItem(R.drawable.sicon_account_tree, c.accentAlt, SettingsSection.GITHUB.title, value, color) {
+    return SettingsRowItem(R.drawable.sicon_github, c.accentAlt, SettingsSection.GITHUB.title, value, color) {
         onNavigate(SettingsSection.GITHUB)
     }
 }

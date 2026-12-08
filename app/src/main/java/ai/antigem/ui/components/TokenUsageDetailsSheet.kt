@@ -172,13 +172,13 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("#${i + 1}", fontSize = 12.sp, color = muted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(30.dp))
-                                Text("📥 ${grouped(call.input)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = c.info, maxLines = 1, softWrap = false)
-                                Text("📤 ${grouped(call.output)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = c.success, maxLines = 1, softWrap = false)
+                                ApiMetricBadge(R.drawable.sicon_arrow_down, grouped(call.input), c.info)
+                                ApiMetricBadge(R.drawable.sicon_arrow_up, grouped(call.output), c.success)
                                 if (call.cacheRead > 0) {
-                                    Text("⚡ ${grouped(call.cacheRead)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = c.warning, maxLines = 1, softWrap = false)
+                                    ApiMetricBadge(R.drawable.sicon_bolt, grouped(call.cacheRead), c.warning)
                                 }
                                 if (call.cacheWrite > 0) {
-                                    Text("💾 ${grouped(call.cacheWrite)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = muted, maxLines = 1, softWrap = false)
+                                    ApiMetricBadge(R.drawable.sicon_save, grouped(call.cacheWrite), muted)
                                 }
                                 Spacer(Modifier.weight(1f))
                                 call.cost?.takeIf { it > 0 }?.let {
@@ -199,5 +199,13 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ApiMetricBadge(icon: Int, text: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        Text(text, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, softWrap = false)
     }
 }

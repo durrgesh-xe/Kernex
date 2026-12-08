@@ -10,9 +10,12 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -132,6 +135,14 @@ private fun mixToneHex(base: Long, tone: Long, amount: Float): Long {
     }
     return 0xFF000000L or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
 }
+
+private val AixenShapes = Shapes(
+    extraSmall = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
 
 @Composable
 fun GeminiTheme(
@@ -415,6 +426,7 @@ fun GeminiTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
+            shapes = AixenShapes,
             content = content
         )
     }

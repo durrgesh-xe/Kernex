@@ -99,6 +99,7 @@ fun ThinkingAccordion(
 
             Spacer(modifier = Modifier.width(6.dp))
 
+            val appFont = ai.antigem.design.LocalAppFontFamily.current
             if (isStreaming) {
                 Box(
                     modifier = Modifier
@@ -111,6 +112,7 @@ fun ThinkingAccordion(
                     text = L.components.thinkingAccordion.thinking,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
+                    fontFamily = appFont,
                     color = ClaudeTerracotta
                 )
             } else {
@@ -119,6 +121,7 @@ fun ThinkingAccordion(
                     text = title,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
+                    fontFamily = appFont,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                 )
 
@@ -127,6 +130,7 @@ fun ThinkingAccordion(
                     Text(
                         text = "·",
                         fontSize = 12.sp,
+                        fontFamily = appFont,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
                         // a separator, not read
                         modifier = Modifier.clearAndSetSemantics { }
@@ -135,6 +139,7 @@ fun ThinkingAccordion(
                     Text(
                         text = previewText,
                         fontSize = 12.sp,
+                        fontFamily = appFont,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -171,6 +176,7 @@ fun ThinkingAccordion(
                         text = thoughtText,
                         fontSize = 12.sp,
                         lineHeight = 17.5.sp,
+                        fontFamily = ai.antigem.design.LocalAppFontFamily.current,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                         modifier = Modifier.fillMaxWidth()
                     )

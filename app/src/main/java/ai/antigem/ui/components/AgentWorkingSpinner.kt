@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import ai.antigem.i18n.L
 import ai.antigem.i18n.LocalLanguageVersion
+import ai.antigem.design.LocalAppFontFamily
+import ai.antigem.design.LocalIsSystemFontEnabled
 
 // The "working" row of the Claude Code VS Code extension: a pulsing star glyph and a playful verb that is "decoded"
 // in with a running cursor. Same glyphs, verbs and timings as the extension.
@@ -92,15 +94,17 @@ fun AgentWorkingSpinner(
     val measurer = rememberTextMeasurer(cacheSize = 64)
     // a quiet status line (like VS Code's softened foreground); the accent-colored star is what draws the eye
     val textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+    val appFontFamily = LocalAppFontFamily.current
+    val isSystemFont = LocalIsSystemFontEnabled.current
     val glyphStyle = remember(color) { TextStyle(color = color, fontSize = 21.sp, fontFamily = FontFamily.Monospace) }
-    val wordStyle = remember(textColor) { TextStyle(color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+    val wordStyle = remember(textColor, appFontFamily) { TextStyle(color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = appFontFamily) }
     val density = LocalDensity.current
     val language = LocalLanguageVersion.current
 
     // measured once per text setup for the app's life (not each time the row appears: measuring every verb took
     // 40-90 ms whenever a turn started or the row came back on screen): every glyph, and the widest text the row can
     // show (again when the language, the text size or the screen density changes)
-    val setup = "${density.density}|${density.fontScale}|$language"
+    val setup = "${density.density}|${density.fontScale}|$language|$isSystemFont"
     val glyphLayouts = remember(measurer, glyphStyle, setup) {
         glyphLayoutCache.getOrPut("$setup|${glyphStyle.color}") { GLYPHS.map { measurer.measure(it, glyphStyle) } }
     }

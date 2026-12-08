@@ -688,12 +688,25 @@ fun <T> M3ConnectedScrollableTabRow(
     LaunchedEffect(selectedItem, items.size) {
         val index = items.indexOf(selectedItem)
         if (index >= 0) {
+            // Wait one frame if LazyRow has not laid out its viewport yet
+            if (listState.layoutInfo.viewportSize.width <= 0) {
+                kotlinx.coroutines.yield()
+            }
             val info = listState.layoutInfo
+            val viewportWidth = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(0)
             val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+            val pad = 24
             val fullyVisible = item != null &&
-                item.offset >= info.viewportStartOffset &&
-                item.offset + item.size <= info.viewportEndOffset
-            if (!fullyVisible) listState.animateScrollToItem((index - 1).coerceAtLeast(0))
+                item.offset >= info.viewportStartOffset + pad &&
+                item.offset + item.size <= info.viewportEndOffset - pad
+            if (!fullyVisible) {
+                val centerOffset = if (item != null && viewportWidth > item.size) {
+                    -((viewportWidth - item.size) / 2)
+                } else {
+                    -(viewportWidth / 3).coerceAtLeast(0)
+                }
+                listState.animateScrollToItem(index = index, scrollOffset = centerOffset)
+            }
         }
     }
 

@@ -602,24 +602,6 @@ fun ChatHistoryDrawer(
         ai.antigem.design.glassPanelColor(isDark, glassBlurTransparency)
     }
     val hasAnimatedBg = BackgroundAnimationSettings.type != BackgroundType.NONE
-    var topGlowPhase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isOpen, hasAnimatedBg) {
-        if (!isOpen || !hasAnimatedBg) return@LaunchedEffect
-        var last = -1L
-        var elapsed = 0f
-        while (true) {
-            withFrameNanos { now ->
-                if (last >= 0L) {
-                    elapsed += ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                    if (elapsed >= 1f / 30f) {
-                        topGlowPhase = (topGlowPhase + elapsed * (2.0 * kotlin.math.PI / 9.0).toFloat()) % (2.0 * kotlin.math.PI).toFloat()
-                        elapsed = 0f
-                    }
-                }
-                last = now
-            }
-        }
-    }
 
     ModalDrawerSheet(
         modifier = modifier
@@ -631,8 +613,8 @@ fun ChatHistoryDrawer(
         windowInsets = WindowInsets(0)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Soft top ambient shade synced with the active background palette so the drawer header feels
-            // integrated with the live wallpaper/animation and doesn't clash visually with the screen behind it.
+            // Soft top ambient shade synced with the active background palette (static so the translucent
+            // drawer layer does not re-invalidate over AnimatedBackground every frame and blink).
             val shadeColor = if (isDark) Color(0xFF0B111C) else Color(0xFFEBF2F8)
             Canvas(
                 modifier = Modifier
@@ -647,8 +629,8 @@ fun ChatHistoryDrawer(
                         1.0f to Color.Transparent
                     )
                 )
-                val driftX = size.width * (0.28f + 0.16f * kotlin.math.sin(topGlowPhase))
-                val driftY = size.height * (0.14f + 0.08f * kotlin.math.cos(topGlowPhase * 0.7f))
+                val driftX = size.width * 0.28f
+                val driftY = size.height * 0.14f
                 val glowAlpha = if (hasAnimatedBg) (if (isDark) 0.20f else 0.16f) else (if (isDark) 0.12f else 0.10f)
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -663,8 +645,8 @@ fun ChatHistoryDrawer(
                     radius = size.width * 0.78f,
                     center = Offset(driftX, driftY)
                 )
-                val drift2X = size.width * (0.76f - 0.14f * kotlin.math.cos(topGlowPhase * 0.85f))
-                val drift2Y = size.height * (0.20f + 0.07f * kotlin.math.sin(topGlowPhase * 0.6f))
+                val drift2X = size.width * 0.76f
+                val drift2Y = size.height * 0.20f
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
@@ -797,7 +779,7 @@ fun ChatHistoryDrawer(
                 exit = shrinkVertically() + fadeOut()
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     border = BorderStroke(
                         1.dp,
@@ -2234,7 +2216,7 @@ private fun ChatActionsSheet(title: String, groups: List<List<ChatAction>>, onDi
             groups.forEachIndexed { groupIndex, group ->
                 if (groupIndex > 0) Spacer(modifier = Modifier.height(10.dp))
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                     modifier = Modifier.fillMaxWidth()

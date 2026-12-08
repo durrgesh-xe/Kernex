@@ -111,7 +111,7 @@ internal fun iconForSection(section: SettingsSection): Int = when (topDashboardT
     SettingsSection.SLASH_COMMANDS -> R.drawable.sicon_bolt
     SettingsSection.PROJECT_CHECKPOINTS -> R.drawable.sicon_history
     SettingsSection.TERMINAL -> R.drawable.sicon_terminal
-    SettingsSection.GITHUB -> R.drawable.sicon_account_tree
+    SettingsSection.GITHUB -> R.drawable.sicon_github
     SettingsSection.ADB_CONNECT -> R.drawable.sicon_smartphone
     SettingsSection.ANDROID_AUTOMATION -> R.drawable.sicon_smartphone
     SettingsSection.NETWORK_INTERCEPTOR -> R.drawable.sicon_network_check

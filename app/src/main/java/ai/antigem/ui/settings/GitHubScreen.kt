@@ -61,7 +61,10 @@ fun GitHubScreen(cardBg: Color, cardBorder: BorderStroke, onOpenProject: (Projec
         }
     }
     val state by GitHubManager.state.collectAsState()
-    val projects by IdeDaemonManager.projects.collectAsState()
+    val ideProjects by IdeDaemonManager.projects.collectAsState()
+    val mergedProjects = remember(ideProjects, state.localProjects) {
+        (ideProjects + state.localProjects).distinctBy { it.path.trimEnd('/') }
+    }
     var cloneUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.signedIn) {
@@ -94,7 +97,7 @@ fun GitHubScreen(cardBg: Color, cardBorder: BorderStroke, onOpenProject: (Projec
                 AccountsSwitcherCard(state, cardBg, cardBorder)
                 AccountCard(state, cardBg, cardBorder)
                 GitSetupCard(state, cardBg, cardBorder)
-                ProjectAccountsCard(state, projects, cardBg, cardBorder)
+                ProjectAccountsCard(state, mergedProjects, cardBg, cardBorder)
                 ReposCard(state, cardBg, cardBorder, onClone = { cloneUrl = it })
             }
         }
@@ -370,13 +373,20 @@ private fun ProjectAccountsCard(
     cardBg: Color,
     cardBorder: BorderStroke
 ) {
-    if (projects.isEmpty() || state.accounts.isEmpty()) return
+    if (state.accounts.isEmpty()) return
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Project accounts", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-            Hint("Bind any project to a specific GitHub account so git commit & push always use that account, even when you switch active accounts.")
-            projects.forEachIndexed { idx, project ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Project accounts", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+                IconButton(onClick = { GitHubManager.refresh() }, modifier = Modifier.size(28.dp)) {
+                    Icon(painterResource(R.drawable.sicon_refresh), L.common.refresh, Modifier.size(18.dp))
+                }
+            }
+            Hint("Choose which GitHub account each local project pushes and commits with. Different projects can stay linked to different accounts at the same time.")
+            if (projects.isEmpty()) {
+                Hint("No local projects found yet. Clone or open a project first, then tap Refresh.")
+            } else projects.forEachIndexed { idx, project ->
                 if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                 val bound = state.projectBindings[project.path.trimEnd('/')] ?: state.projectBindings[project.path]
                 var menuOpen by remember(project.path) { mutableStateOf(false) }
@@ -387,19 +397,26 @@ private fun ProjectAccountsCard(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(project.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(project.path, fontSize = 11.sp, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (bound != null) "Bound to @$bound · ${project.path}" else "Follows active account · ${project.path}",
+                            fontSize = 11.sp,
+                            color = if (bound != null) MaterialTheme.colorScheme.primary else dim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Box {
                         OutlinedButton(
                             enabled = state.busy == null,
                             onClick = { menuOpen = true },
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(bound?.let { "@$it" } ?: "Active (@${state.account?.login ?: "auto"})", fontSize = 12.sp)
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Use active account") },
+                                text = { Text("Use active account" + if (bound == null) " ✓" else "") },
                                 onClick = {
                                     menuOpen = false
                                     GitHubManager.unbindProjectAccount(project.path)

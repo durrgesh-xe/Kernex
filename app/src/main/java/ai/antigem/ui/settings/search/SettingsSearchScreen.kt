@@ -141,7 +141,7 @@ private fun topIcon(section: SettingsSection): Pair<Int, Color> {
         SettingsSection.TERMUX_SUPPORT -> R.drawable.sicon_cable to c.accentIndigo
         SettingsSection.X11_DESKTOP -> R.drawable.sicon_desktop to c.accentIndigo
         SettingsSection.UTILITIES -> R.drawable.sicon_handyman to c.accentTeal
-        SettingsSection.GITHUB -> R.drawable.sicon_account_tree to c.accentAlt
+        SettingsSection.GITHUB -> R.drawable.sicon_github to c.accentAlt
         SettingsSection.REA -> R.drawable.sicon_bug to c.accentPink
         SettingsSection.ANDROID_DEV -> R.drawable.sicon_android to c.success
         SettingsSection.ADB_CONNECT, SettingsSection.ANDROID_AUTOMATION -> R.drawable.sicon_smartphone to c.accentTeal
@@ -249,7 +249,7 @@ internal fun SettingsSearchScreen(
                         value = query,
                         onValueChange = onQueryChange,
                         singleLine = true,
-                        textStyle = TextStyle(fontSize = 15.sp, color = onSurface),
+                        textStyle = TextStyle(fontSize = 15.sp, color = onSurface, fontFamily = ai.antigem.design.LocalAppFontFamily.current),
                         cursorBrush = SolidColor(ClaudeTerracotta),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         // the keyboard's search key opens the best result

@@ -108,6 +108,7 @@ object GitHubManager {
         val authProblem: String? = null,
         val account: Account? = null,
         val accounts: List<AccountSummary> = emptyList(),
+        val localProjects: List<ai.antigem.data.daemon.ProjectItem> = emptyList(),
         val projectBindings: Map<String, String> = emptyMap(),
         val addingAccount: Boolean = false,
         val accountError: String? = null,
@@ -392,7 +393,38 @@ object GitHubManager {
         if (!signedIn) return emptyList()
         loadAccount()
         loadAllAccountProfiles()
+        loadLocalProjectsNow()
         return ensureGitReady()
+    }
+
+    private suspend fun loadLocalProjectsNow() {
+        val script = """
+            for d in "${'$'}HOME/projects"/* "${'$'}HOME"/*; do
+                [ -d "${'$'}d" ] || continue
+                name=${'$'}(basename "${'$'}d")
+                case "${'$'}name" in .*|projects|go|bin|Downloads|storage) continue ;; esac
+                if [ -d "${'$'}d/.git" ] || [ "${'$'}(dirname "${'$'}d")" = "${'$'}HOME/projects" ]; then
+                    echo "@@PROJ ${'$'}name|${'$'}d"
+                fi
+            done
+        """.trimIndent()
+        val r = shell(script, 15)
+        if (r.exitCode == 0) {
+            val found = r.output.lineSequence()
+                .filter { it.startsWith("@@PROJ ") }
+                .mapNotNull { line ->
+                    val rest = line.removePrefix("@@PROJ ")
+                    val sep = rest.indexOf('|')
+                    if (sep <= 0) null
+                    else ai.antigem.data.daemon.ProjectItem(
+                        name = rest.substring(0, sep).trim(),
+                        path = rest.substring(sep + 1).trim()
+                    )
+                }
+                .distinctBy { it.path.trimEnd('/') }
+                .toList()
+            _state.update { it.copy(localProjects = found) }
+        }
     }
 
     /**
@@ -577,16 +609,29 @@ object GitHubManager {
         }
     }
 
-    /** After a sign-in: git gets gh's credentials, and a commit identity from the profile when it has none yet. */
+    /** After a sign-in: git gets gh's credentials, and updates commit identity to the signed-in account. */
     private suspend fun finishLogin() {
         _state.update { it.copy(login = Login.Finishing) }
         val setup = shell("gh auth setup-git -h $HOST", 30)
-        val notes = refreshNow().filter { !it.startsWith("git now uses") }
+        val notes = refreshNow().filter { !it.startsWith("git now uses") }.toMutableList()
         val account = _state.value.account
+        if (account != null) {
+            syncGlobalGitIdentity(account)?.let { notes += it }
+        }
         _state.update { it.copy(login = Login.Idle, addingAccount = false) }
         if (setup.exitCode != 0) report(L.github.manager.signedInButGitSetupFailed(setup.output.take(300)), true)
         else report(L.github.manager.signedInAsLoginGitNow(account?.login ?: L.github.manager.githubUser, notes.joinToString("") { "; $it" }))
         loadRepos()
+    }
+
+    private suspend fun syncGlobalGitIdentity(account: Account): String? {
+        if (!_state.value.gitInstalled) return null
+        val name = account.name?.takeIf { it.isNotBlank() } ?: account.login
+        val email = account.email?.takeIf { it.isNotBlank() } ?: account.noreplyEmail
+        return if (setGitIdentityNow(name, email)) {
+            _state.update { it.copy(gitUserName = name, gitUserEmail = email) }
+            L.github.manager.commitsAreSignedAsNameEmail(name, email)
+        } else null
     }
 
     fun beginAddAccount() {
@@ -617,8 +662,9 @@ object GitHubManager {
             _state.update { it.copy(busy = null) }
             return Result.failure(IllegalStateException(r.output.take(300).ifBlank { "gh auth switch failed (exit ${r.exitCode})" }))
         }
-        _state.update { it.copy(busy = null, reposLoaded = false, repos = emptyList()) }
+        _state.update { it.copy(busy = null, reposLoaded = false, repos = emptyList(), account = null) }
         refreshNow()
+        _state.value.account?.let { syncGlobalGitIdentity(it) }
         return Result.success(_state.value.account)
     }
 
@@ -650,13 +696,14 @@ object GitHubManager {
         val helperCmd = "!f() { echo username=x-access-token; echo password=\$(gh auth token -h $HOST -u ${q(resolvedLogin)}); }; f"
         val script = """
             cd ${q(norm)} || exit 3
-            if git rev-parse --git-dir >/dev/null 2>&1; then
-                git config --local user.name ${q(commitName)} &&
-                git config --local user.email ${q(commitEmail)} &&
-                git config --local --unset-all credential.https://github.com.helper 2>/dev/null;
-                git config --local --add credential.https://github.com.helper "" &&
-                git config --local --add credential.https://github.com.helper ${q(helperCmd)}
+            if ! git rev-parse --git-dir >/dev/null 2>&1; then
+                git init -b main >/dev/null 2>&1 || exit 4
             fi
+            git config --local user.name ${q(commitName)} &&
+            git config --local user.email ${q(commitEmail)} &&
+            git config --local --unset-all credential.https://github.com.helper 2>/dev/null;
+            git config --local --add credential.https://github.com.helper "" &&
+            git config --local --add credential.https://github.com.helper ${q(helperCmd)}
         """.trimIndent()
         val r = shell(script, 20)
         if (r.exitCode == 3) return Result.failure(IllegalArgumentException("Folder $projectPath does not exist."))
