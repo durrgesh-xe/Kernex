@@ -642,6 +642,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // files the app copied for this chat go with it (never the user's own files picked in Files)
         val copies = ai.antigem.data.files.AttachedFiles.takeCopiesOf(getApplication(), id)
         if (copies.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) { ai.antigem.data.files.FileExplorerApi.delete(copies) }
+        clearDraft(id)
         // Jarvis forgets it too: a deleted Jarvis chat is replaced by a new one on the next message
         ai.antigem.data.jarvis.JarvisController.onChatDeleted(id)
         // Agent memory: its history file goes too (memories it saved stay)
@@ -1353,17 +1354,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 ?: "application/octet-stream"
 
             if (mimeType.startsWith("image/")) {
+                val targetDraftKey = activeDraftKey
                 val shrunk = withContext(Dispatchers.IO) { ai.antigem.data.files.ImageShrinker.fromUri(context, uri, mimeType, fileSize) }
                 if (shrunk != null) {
-                    _attachments.value = _attachments.value + ChatAttachment(
-                        id = newAttachmentId(),
-                        name = ai.antigem.data.files.ImageShrinker.nameFor(fileName, shrunk),
-                        path = "",
-                        isImage = true,
-                        localUri = uri.toString(),
-                        size = shrunk.bytes.size.toLong(),
-                        mimeType = shrunk.mimeType,
-                        base64 = android.util.Base64.encodeToString(shrunk.bytes, android.util.Base64.NO_WRAP)
+                    appendDraftAttachment(
+                        targetDraftKey,
+                        ChatAttachment(
+                            id = newAttachmentId(),
+                            name = ai.antigem.data.files.ImageShrinker.nameFor(fileName, shrunk),
+                            path = "",
+                            isImage = true,
+                            localUri = uri.toString(),
+                            size = shrunk.bytes.size.toLong(),
+                            mimeType = shrunk.mimeType,
+                            base64 = android.util.Base64.encodeToString(shrunk.bytes, android.util.Base64.NO_WRAP)
+                        )
                     )
                     return
                 }
@@ -1384,9 +1389,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Streams a picked file to [AttachedFiles.UPLOADS_DIR] on the bridge machine; its chip shows the progress. */
     private fun startCopy(uri: android.net.Uri, context: android.content.Context, fileName: String, fileSize: Long, mimeType: String) {
         val id = newAttachmentId()
+        val targetDraftKey = activeDraftKey
         val folder = "${ai.antigem.data.files.AttachedFiles.UPLOADS_DIR}/${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val safeName = fileName.replace('/', '_').replace('\u0000', '_').trim().ifBlank { "attachment" }.take(200)
-        _attachments.value = _attachments.value + ChatAttachment(
+        val initialAtt = ChatAttachment(
             id = id,
             name = fileName,
             path = "",
@@ -1395,7 +1401,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             mimeType = mimeType,
             reference = true
         )
-        uploadFolders[id] = folder
+        appendDraftAttachment(targetDraftKey, initialAtt, folder)
         _attachmentProgress.update { it + (id to 0f) }
         val job = viewModelScope.launch {
             var sentTotal = 0L
@@ -1417,9 +1423,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val path = result.path
             if (result.ok && !path.isNullOrBlank()) {
                 val size = if (fileSize > 0) fileSize else sentTotal
-                _attachments.update { list -> list.map { if (it.id == id) it.copy(path = path, size = size) else it } }
+                updateDraftAttachment(targetDraftKey, id) { it.copy(path = path, size = size) }
             } else if (isActive) {
-                _attachments.update { list -> list.filter { it.id != id } }
+                removeDraftAttachmentById(targetDraftKey, id)
                 uploadFolders.remove(id)?.let { ai.antigem.data.files.FileExplorerApi.delete(listOf(it)) }
                 ai.antigem.ui.components.AppToastHelper.showToast(
                     L.chat.viewModel.couldNotCopyFilenameToThe(fileName, result.error ?: L.chat.viewModel.unknownError),
@@ -1441,11 +1447,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun addExplorerFiles(entries: List<ai.antigem.data.files.ExplorerEntry>) {
         val files = entries.filter { !it.isDir }
         if (files.isEmpty()) return
+        val targetDraftKey = activeDraftKey
         viewModelScope.launch {
             _isUploadingAttachment.value = true
             try {
                 for (e in files) {
-                    if (_attachments.value.any { it.reference && it.path == e.path }) continue
+                    val existingList = if (targetDraftKey == activeDraftKey) _attachments.value else _conversationAttachmentDrafts[targetDraftKey].orEmpty()
+                    if (existingList.any { it.reference && it.path == e.path }) continue
                     val mime = ai.antigem.data.files.AttachedFiles.mimeOf(e.name)
                     var att = ChatAttachment(
                         id = newAttachmentId(),
@@ -1470,7 +1478,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     // (an image goes to a cloud chat as its shrunk copy, any size)
                     if (att.base64.isNullOrBlank() && tooLargeForCloud(e.name, e.size)) continue
-                    _attachments.value = _attachments.value + att
+                    appendDraftAttachment(targetDraftKey, att)
                 }
             } finally {
                 _isUploadingAttachment.value = false
@@ -1505,6 +1513,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         PromptExpansion.collapse(ai.antigem.data.files.AttachedFiles.extract(raw, "edit").first)
 
     fun addProjectFileAttachment(filePath: String, fileName: String) {
+        val targetDraftKey = activeDraftKey
         viewModelScope.launch {
             val file = java.io.File(filePath)
             val ext = fileName.substringAfterLast('.', "").lowercase()
@@ -1525,19 +1534,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 mimeType = mimeType,
                 base64 = b64.ifBlank { null }
             )
-            _attachments.value = _attachments.value + att
+            appendDraftAttachment(targetDraftKey, att)
         }
     }
 
     fun removeAttachment(attachmentId: String) {
         val target = _attachments.value.find { it.id == attachmentId }
-        _attachments.value = _attachments.value.filter { it.id != attachmentId }
+        removeDraftAttachmentById(activeDraftKey, attachmentId)
         if (target != null) discardAttachment(target)
     }
 
     fun clearAttachments() {
         val atts = _attachments.value
         _attachments.value = emptyList()
+        synchronized(draftLock) {
+            _conversationAttachmentDrafts.remove(activeDraftKey)
+            _draftUploadFolders.remove(activeDraftKey)
+        }
+        scheduleDraftPersist(immediate = true)
         atts.forEach { discardAttachment(it) }
     }
 
@@ -1950,7 +1964,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val conversationError: StateFlow<String?> = byAgent(_conversationError, claudeBackend.conversationError, openCodeBackend.conversationError, codexBackend.conversationError, localBackend.conversationError, dshBackend.conversationError)
 
 
+    @kotlinx.serialization.Serializable
+    private data class PersistedChatDraft(
+        val text: String = "",
+        val selectionStart: Int = 0,
+        val selectionEnd: Int = 0,
+        val attachments: List<ChatAttachment> = emptyList(),
+        val uploadFolders: Map<String, String> = emptyMap()
+    )
+
+    private val draftJson = Json { ignoreUnknownKeys = true }
+    private val draftsFile = java.io.File(application.filesDir, "chat_drafts.json")
+    private val draftLock = Any()
+    private var draftPersistJob: Job? = null
+    @Volatile private var activeDraftKey: String = store.currentConversation.value?.id ?: "new"
     private val _conversationDrafts = mutableMapOf<String, androidx.compose.ui.text.input.TextFieldValue>()
+    private val _conversationAttachmentDrafts = mutableMapOf<String, List<ChatAttachment>>()
+    private val _draftUploadFolders = mutableMapOf<String, Map<String, String>>()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -2059,22 +2089,227 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             authPrefs.isDevModeEnabled.collect { _isDevModeEnabled.value = it }
         }
 
+        loadPersistedDrafts()
     }
 
-    fun getDraft(conversationId: String): androidx.compose.ui.text.input.TextFieldValue {
-        return _conversationDrafts[conversationId] ?: androidx.compose.ui.text.input.TextFieldValue("")
-    }
-
-    fun setDraft(conversationId: String, value: androidx.compose.ui.text.input.TextFieldValue) {
-        if (value.text.isEmpty()) {
-            _conversationDrafts.remove(conversationId)
-        } else {
-            _conversationDrafts[conversationId] = value
+    private fun loadPersistedDrafts() {
+        runCatching {
+            if (!draftsFile.exists()) return
+            val raw = draftsFile.readText()
+            if (raw.isBlank()) return
+            val parsed = draftJson.decodeFromString<Map<String, PersistedChatDraft>>(raw)
+            synchronized(draftLock) {
+                _conversationDrafts.clear()
+                _conversationAttachmentDrafts.clear()
+                _draftUploadFolders.clear()
+                for ((convId, d) in parsed) {
+                    if (d.text.isNotEmpty()) {
+                        val start = d.selectionStart.coerceIn(0, d.text.length)
+                        val end = d.selectionEnd.coerceIn(0, d.text.length)
+                        _conversationDrafts[convId] = androidx.compose.ui.text.input.TextFieldValue(
+                            d.text,
+                            androidx.compose.ui.text.TextRange(start, end)
+                        )
+                    }
+                    if (d.attachments.isNotEmpty()) {
+                        _conversationAttachmentDrafts[convId] = d.attachments
+                    }
+                    if (d.uploadFolders.isNotEmpty()) {
+                        _draftUploadFolders[convId] = d.uploadFolders
+                    }
+                }
+            }
+            val initialKey = store.currentConversation.value?.id ?: "new"
+            activeDraftKey = initialKey
+            if (_attachments.value.isEmpty()) {
+                val restored = synchronized(draftLock) {
+                    _draftUploadFolders[initialKey]?.let { uploadFolders.putAll(it) }
+                    _conversationAttachmentDrafts[initialKey].orEmpty()
+                }
+                if (restored.isNotEmpty()) _attachments.value = restored
+            }
+        }.onFailure {
+            Log.w("ChatViewModel", "Failed to load persisted drafts: ${it.message}")
         }
     }
 
-    fun clearDraft(conversationId: String) {
-        _conversationDrafts.remove(conversationId)
+    private fun snapshotDraftsLocked(): String {
+        val allKeys = (_conversationDrafts.keys + _conversationAttachmentDrafts.keys).toSet()
+        val payload = LinkedHashMap<String, PersistedChatDraft>(allKeys.size)
+        for (key in allKeys) {
+            val tf = _conversationDrafts[key]
+            val atts = _conversationAttachmentDrafts[key].orEmpty()
+            val folders = _draftUploadFolders[key].orEmpty()
+            if ((tf?.text?.isNotEmpty() == true) || atts.isNotEmpty()) {
+                payload[key] = PersistedChatDraft(
+                    text = tf?.text.orEmpty(),
+                    selectionStart = tf?.selection?.start ?: 0,
+                    selectionEnd = tf?.selection?.end ?: 0,
+                    attachments = atts,
+                    uploadFolders = folders
+                )
+            }
+        }
+        return draftJson.encodeToString(payload)
+    }
+
+    private fun writeDraftsSnapshotToDisk(encoded: String) {
+        runCatching {
+            draftsFile.parentFile?.mkdirs()
+            val tmp = java.io.File(draftsFile.parentFile, "chat_drafts.json.tmp")
+            tmp.writeText(encoded)
+            if (!tmp.renameTo(draftsFile)) {
+                draftsFile.writeText(encoded)
+                tmp.delete()
+            }
+        }.onFailure {
+            Log.w("ChatViewModel", "Failed to persist drafts: ${it.message}")
+        }
+    }
+
+    private fun scheduleDraftPersist(immediate: Boolean = false) {
+        draftPersistJob?.cancel()
+        draftPersistJob = viewModelScope.launch(Dispatchers.IO) {
+            if (!immediate) delay(250)
+            val encoded = synchronized(draftLock) { snapshotDraftsLocked() }
+            writeDraftsSnapshotToDisk(encoded)
+        }
+    }
+
+    fun flushDraftsNow() {
+        draftPersistJob?.cancel()
+        val encoded = synchronized(draftLock) { snapshotDraftsLocked() }
+        writeDraftsSnapshotToDisk(encoded)
+    }
+
+    private fun syncActiveAttachmentsLocked(key: String, list: List<ChatAttachment>) {
+        if (list.isEmpty()) {
+            _conversationAttachmentDrafts.remove(key)
+            _draftUploadFolders.remove(key)
+        } else {
+            _conversationAttachmentDrafts[key] = list
+            val folders = list.mapNotNull { a -> uploadFolders[a.id]?.let { a.id to it } }.toMap()
+            if (folders.isEmpty()) _draftUploadFolders.remove(key) else _draftUploadFolders[key] = folders
+        }
+    }
+
+    private fun appendDraftAttachment(targetKey: String, attachment: ChatAttachment, uploadFolder: String? = null) {
+        if (uploadFolder != null) uploadFolders[attachment.id] = uploadFolder
+        synchronized(draftLock) {
+            if (targetKey == activeDraftKey) {
+                val updated = _attachments.value + attachment
+                _attachments.value = updated
+                syncActiveAttachmentsLocked(targetKey, updated)
+            } else {
+                val updated = _conversationAttachmentDrafts[targetKey].orEmpty() + attachment
+                _conversationAttachmentDrafts[targetKey] = updated
+                if (uploadFolder != null) {
+                    val map = _draftUploadFolders[targetKey].orEmpty().toMutableMap()
+                    map[attachment.id] = uploadFolder
+                    _draftUploadFolders[targetKey] = map
+                }
+            }
+        }
+        scheduleDraftPersist(immediate = true)
+    }
+
+    private inline fun updateDraftAttachment(targetKey: String, attachmentId: String, crossinline transform: (ChatAttachment) -> ChatAttachment) {
+        synchronized(draftLock) {
+            if (targetKey == activeDraftKey) {
+                val updated = _attachments.value.map { if (it.id == attachmentId) transform(it) else it }
+                _attachments.value = updated
+                syncActiveAttachmentsLocked(targetKey, updated)
+            } else {
+                val updated = _conversationAttachmentDrafts[targetKey].orEmpty().map { if (it.id == attachmentId) transform(it) else it }
+                _conversationAttachmentDrafts[targetKey] = updated
+            }
+        }
+        scheduleDraftPersist(immediate = true)
+    }
+
+    private fun removeDraftAttachmentById(targetKey: String, attachmentId: String) {
+        synchronized(draftLock) {
+            if (targetKey == activeDraftKey) {
+                val updated = _attachments.value.filter { it.id != attachmentId }
+                _attachments.value = updated
+                syncActiveAttachmentsLocked(targetKey, updated)
+            } else {
+                val updated = _conversationAttachmentDrafts[targetKey].orEmpty().filter { it.id != attachmentId }
+                if (updated.isEmpty()) _conversationAttachmentDrafts.remove(targetKey)
+                else _conversationAttachmentDrafts[targetKey] = updated
+                _draftUploadFolders[targetKey]?.let { folders ->
+                    val trimmed = folders - attachmentId
+                    if (trimmed.isEmpty()) _draftUploadFolders.remove(targetKey) else _draftUploadFolders[targetKey] = trimmed
+                }
+            }
+        }
+        scheduleDraftPersist(immediate = true)
+    }
+
+    fun restoreDraftConversation(conversationId: String) {
+        val restored = synchronized(draftLock) {
+            activeDraftKey = conversationId
+            if (_attachments.value.isNotEmpty()) return@synchronized null
+            _draftUploadFolders[conversationId]?.let { uploadFolders.putAll(it) }
+            _conversationAttachmentDrafts[conversationId].orEmpty()
+        }
+        if (!restored.isNullOrEmpty()) {
+            _attachments.value = restored
+        }
+    }
+
+    fun switchDraftConversation(fromKey: String, toKey: String, carryToNew: Boolean) {
+        val nextAttachments = synchronized(draftLock) {
+            val currentAtts = _attachments.value
+            if (carryToNew) {
+                syncActiveAttachmentsLocked(toKey, currentAtts)
+                _conversationDrafts.remove(fromKey)
+                _conversationAttachmentDrafts.remove(fromKey)
+                _draftUploadFolders.remove(fromKey)
+                activeDraftKey = toKey
+                currentAtts
+            } else {
+                syncActiveAttachmentsLocked(fromKey, currentAtts)
+                activeDraftKey = toKey
+                _draftUploadFolders[toKey]?.let { uploadFolders.putAll(it) }
+                _conversationAttachmentDrafts[toKey].orEmpty()
+            }
+        }
+        if (!carryToNew && _attachments.value != nextAttachments) {
+            _attachments.value = nextAttachments
+        }
+        scheduleDraftPersist(immediate = true)
+    }
+
+    fun getDraft(conversationId: String): androidx.compose.ui.text.input.TextFieldValue {
+        return synchronized(draftLock) {
+            _conversationDrafts[conversationId] ?: androidx.compose.ui.text.input.TextFieldValue("")
+        }
+    }
+
+    fun setDraft(conversationId: String, value: androidx.compose.ui.text.input.TextFieldValue) {
+        val changed = synchronized(draftLock) {
+            val prev = _conversationDrafts[conversationId]
+            if (value.text.isEmpty()) {
+                _conversationDrafts.remove(conversationId) != null
+            } else {
+                val same = prev != null && prev.text == value.text && prev.selection == value.selection
+                _conversationDrafts[conversationId] = value
+                !same
+            }
+        }
+        if (changed) scheduleDraftPersist(immediate = false)
+    }
+
+    fun clearDraft(conversationId: String, keepCurrentAttachments: Boolean = false) {
+        synchronized(draftLock) {
+            _conversationDrafts.remove(conversationId)
+            if (!keepCurrentAttachments) {
+                _conversationAttachmentDrafts.remove(conversationId)
+                _draftUploadFolders.remove(conversationId)
+            }
+        }
+        scheduleDraftPersist(immediate = true)
     }
 
     fun searchConversations(query: String) {
@@ -2082,7 +2317,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addAttachment(attachment: ChatAttachment) {
-        _attachments.value = _attachments.value + attachment
+        appendDraftAttachment(activeDraftKey, attachment)
     }
 
 
@@ -2315,6 +2550,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        flushDraftsNow()
         super.onCleared()
         try {
             val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

@@ -6,7 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import ai.antigem.i18n.L
 
 /**
@@ -107,6 +110,52 @@ object FileOpener {
             null
         } catch (e: Exception) {
             e.message ?: L.files.fileOpener.couldNotShare
+        }
+    }
+
+    /** Copies [path] (local or via bridge) into a user-selected document/folder [targetUri]. */
+    suspend fun saveToUri(
+        context: Context,
+        path: String,
+        targetUri: Uri,
+        size: Long = -1,
+        local: Boolean = false,
+        onProgress: (Float) -> Unit = {}
+    ): Result<Unit> {
+        val localFile = File(path)
+        val isLocal = (local || FileExplorerApi.isLocallyReadable(path)) && localFile.exists() && localFile.canRead()
+        val srcUri = if (isLocal) null else {
+            val res = uriFor(context, path, size, local = false, onProgress = onProgress)
+            res.getOrElse { return Result.failure(it) }
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val resolver = context.contentResolver
+                val totalSize = if (isLocal) localFile.length() else size
+                val input = if (isLocal) {
+                    localFile.inputStream()
+                } else {
+                    resolver.openInputStream(srcUri!!) ?: throw IOException("Cannot read source file")
+                }
+                input.use { src ->
+                    val output = resolver.openOutputStream(targetUri)
+                        ?: throw IOException("Cannot open destination folder")
+                    output.use { dst ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE * 4)
+                        var copied = 0L
+                        while (true) {
+                            val read = src.read(buffer)
+                            if (read <= 0) break
+                            dst.write(buffer, 0, read)
+                            copied += read
+                            if (totalSize > 0) {
+                                onProgress((copied.toFloat() / totalSize).coerceIn(0f, 1f))
+                            }
+                        }
+                        dst.flush()
+                    }
+                }
+            }
         }
     }
 }

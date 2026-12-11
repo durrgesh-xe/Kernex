@@ -319,7 +319,7 @@ fun BrowserScreen(
             isDarkTheme = isDarkTheme,
             onSelectTab = { tabId ->
                 activeTabId = tabId
-                sessionManager.activeTabId = tabId
+                sessionManager.switchTab(tabId)
                 showTabOverview = false
             },
             onCloseTab = { tabId ->

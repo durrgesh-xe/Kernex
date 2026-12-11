@@ -296,6 +296,7 @@ class BrowserSessionManager private constructor() {
         const val MAX_BROWSER_PROFILES = 10
         const val DEFAULT_PROFILE_ID = "default"
         private const val PREFS_PROFILES = "antigem_browser_profiles"
+        private const val PREFS_TABS = "antigem_browser_tabs"
         val instance: BrowserSessionManager by lazy { BrowserSessionManager() }
 
         private const val MAX_LOGS_PER_QUERY = 150
@@ -460,6 +461,7 @@ class BrowserSessionManager private constructor() {
     )
     var activeProfileId by mutableStateOf(DEFAULT_PROFILE_ID)
     private var profilesLoaded = false
+    private var initialTabsRestored = false
     private val profileRuntimes = mutableMapOf<String, ProfileRuntime>()
 
     val activeProfile: BrowserProfile
@@ -493,11 +495,88 @@ class BrowserSessionManager private constructor() {
         return WebStorage.getInstance()
     }
 
-    fun tabCountForProfile(profileId: String): Int =
-        if (profileId == activeProfileId) tabs.size.coerceAtLeast(1)
-        else (profileRuntimes[profileId]?.tabs?.size ?: 1).coerceAtLeast(1)
+    fun tabCountForProfile(profileId: String): Int = when {
+        profileId == activeProfileId -> tabs.size.coerceAtLeast(1)
+        profileRuntimes.containsKey(profileId) -> (profileRuntimes[profileId]?.tabs?.size ?: 1).coerceAtLeast(1)
+        else -> {
+            val ctx = appContext
+            if (ctx != null) loadSavedTabsForProfile(ctx, profileId).first.size.coerceAtLeast(1) else 1
+        }
+    }
+
+    private fun tabsPrefKey(profileId: String): String = "tabs_json_$profileId"
+    private fun activeTabPrefKey(profileId: String): String = "active_tab_$profileId"
+
+    private fun loadSavedTabsForProfile(context: Context, profileId: String): Pair<List<BrowserTabSession>, String?> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_TABS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(tabsPrefKey(profileId), null) ?: return emptyList<BrowserTabSession>() to null
+        val savedActive = prefs.getString(activeTabPrefKey(profileId), null)
+        val restored = runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<BrowserTabSession>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val id = obj.optString("id").takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString()
+                val url = obj.optString("url", "")
+                val title = obj.optString("title").ifBlank { if (url.isBlank()) "New Tab" else url }
+                list.add(
+                    BrowserTabSession(
+                        id = id,
+                        initialUrl = url,
+                        initialTitle = title,
+                        profileId = profileId
+                    ).apply {
+                        isDesktopMode = obj.optBoolean("isDesktopMode", false)
+                        isDevToolsEnabled = obj.optBoolean("isDevToolsEnabled", false)
+                    }
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
+        return restored to savedActive
+    }
+
+    private fun saveTabsForProfile(context: Context, profileId: String, tabList: List<BrowserTabSession>, activeId: String?) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_TABS, Context.MODE_PRIVATE)
+        runCatching {
+            val arr = JSONArray()
+            tabList.forEach { t ->
+                arr.put(JSONObject().apply {
+                    put("id", t.id)
+                    put("url", t.url)
+                    put("title", t.title)
+                    put("isDesktopMode", t.isDesktopMode)
+                    put("isDevToolsEnabled", t.isDevToolsEnabled)
+                })
+            }
+            prefs.edit()
+                .putString(tabsPrefKey(profileId), arr.toString())
+                .putString(activeTabPrefKey(profileId), activeId)
+                .apply()
+        }
+    }
+
+    private fun saveActiveProfileTabs() {
+        val ctx = appContext ?: return
+        saveTabsForProfile(ctx, activeProfileId, tabs.toList(), activeTabId)
+    }
+
+    /** Persists open tabs across all profiles and flushes WebView cookies so logins survive restarts. */
+    fun persistState(context: Context? = appContext) {
+        val ctx = context?.applicationContext ?: appContext ?: return
+        saveTabsForProfile(ctx, activeProfileId, tabs.toList(), activeTabId)
+        profileRuntimes.forEach { (pid, runtime) ->
+            if (pid != activeProfileId) {
+                saveTabsForProfile(ctx, pid, runtime.tabs.toList(), runtime.activeTabId)
+            }
+        }
+        profiles.forEach { profile ->
+            runCatching { cookieManagerForProfile(profile.webViewProfileName).flush() }
+        }
+    }
 
     fun loadProfilesIfNeeded(context: Context) {
+        if (appContext == null) appContext = context.applicationContext
         if (profilesLoaded) return
         profilesLoaded = true
         val prefs = context.applicationContext.getSharedPreferences(PREFS_PROFILES, Context.MODE_PRIVATE)
@@ -528,6 +607,18 @@ class BrowserSessionManager private constructor() {
                     profiles.addAll(loaded.distinctBy { it.id }.take(MAX_BROWSER_PROFILES))
                 }
             }.onFailure { Log.w(TAG, "Failed to parse browser profiles", it) }
+        }
+        if (!initialTabsRestored) {
+            initialTabsRestored = true
+            val hasPreloadedUrl = tabs.any { it.url.isNotBlank() }
+            if (!hasPreloadedUrl) {
+                val (restored, savedActiveTab) = loadSavedTabsForProfile(context, activeProfileId)
+                if (restored.isNotEmpty()) {
+                    tabs.clear()
+                    tabs.addAll(restored)
+                    activeTabId = savedActiveTab?.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id
+                }
+            }
         }
         val savedActive = prefs.getString("active_profile_id", DEFAULT_PROFILE_ID) ?: DEFAULT_PROFILE_ID
         val targetId = if (profiles.any { it.id == savedActive }) savedActive else DEFAULT_PROFILE_ID
@@ -576,10 +667,12 @@ class BrowserSessionManager private constructor() {
             createdAt = System.currentTimeMillis()
         )
         profiles.add(profile)
+        val initialTab = BrowserTabSession(initialUrl = "", initialTitle = "New Tab", profileId = profile.id)
         profileRuntimes[profile.id] = ProfileRuntime(
-            tabs = mutableListOf(BrowserTabSession(initialUrl = "", initialTitle = "New Tab", profileId = profile.id)),
+            tabs = mutableListOf(initialTab),
             historyLoaded = true
         ).also { it.activeTabId = it.tabs.first().id }
+        saveTabsForProfile(context, profile.id, listOf(initialTab), initialTab.id)
         saveProfiles(context)
         if (switchToIt) {
             switchProfile(context, profile.id)
@@ -603,6 +696,7 @@ class BrowserSessionManager private constructor() {
         if (profileId == activeProfileId) return true
 
         val oldId = activeProfileId
+        val oldProfile = profileForId(oldId)
         val oldTabs = tabs.toList()
         oldTabs.forEach { tab ->
             tab.isOnScreen = false
@@ -613,6 +707,8 @@ class BrowserSessionManager private constructor() {
                 }
             }
         }
+        runCatching { cookieManagerForProfile(oldProfile.webViewProfileName).flush() }
+        saveTabsForProfile(context, oldId, oldTabs, activeTabId)
         profileRuntimes[oldId] = ProfileRuntime(
             tabs = oldTabs.toMutableList(),
             activeTabId = activeTabId,
@@ -624,9 +720,17 @@ class BrowserSessionManager private constructor() {
         saveProfiles(context)
 
         val nextRuntime = profileRuntimes.getOrPut(profileId) {
-            ProfileRuntime(
-                tabs = mutableListOf(BrowserTabSession(initialUrl = "", initialTitle = "New Tab", profileId = profileId))
-            ).also { it.activeTabId = it.tabs.first().id }
+            val (savedTabs, savedActiveTab) = loadSavedTabsForProfile(context, profileId)
+            if (savedTabs.isNotEmpty()) {
+                ProfileRuntime(
+                    tabs = savedTabs.toMutableList(),
+                    activeTabId = savedActiveTab?.takeIf { id -> savedTabs.any { it.id == id } } ?: savedTabs.first().id
+                )
+            } else {
+                ProfileRuntime(
+                    tabs = mutableListOf(BrowserTabSession(initialUrl = "", initialTitle = "New Tab", profileId = profileId))
+                ).also { it.activeTabId = it.tabs.first().id }
+            }
         }
         if (nextRuntime.tabs.isEmpty()) {
             val fresh = BrowserTabSession(initialUrl = "", initialTitle = "New Tab", profileId = profileId)
@@ -636,6 +740,7 @@ class BrowserSessionManager private constructor() {
         tabs.clear()
         tabs.addAll(nextRuntime.tabs)
         activeTabId = nextRuntime.activeTabId?.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id
+        saveTabsForProfile(context, profileId, tabs.toList(), activeTabId)
 
         typedHistory.clear()
         historyLoaded = nextRuntime.historyLoaded
@@ -681,6 +786,12 @@ class BrowserSessionManager private constructor() {
             .getSharedPreferences("antigem_browser_history", Context.MODE_PRIVATE)
             .edit()
             .remove(historyPrefKey(profileId))
+            .apply()
+        context.applicationContext
+            .getSharedPreferences(PREFS_TABS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(tabsPrefKey(profileId))
+            .remove(activeTabPrefKey(profileId))
             .apply()
         profiles.removeAll { it.id == profileId }
         saveProfiles(context)
@@ -916,6 +1027,7 @@ class BrowserSessionManager private constructor() {
         if (activate || activeTabId == null) {
             activeTabId = newTab.id
         }
+        saveActiveProfileTabs()
         if (formatted.isNotBlank()) {
             loadUrlInTab(newTab, formatted)
         }
@@ -925,6 +1037,7 @@ class BrowserSessionManager private constructor() {
     fun switchTab(tabId: String): Boolean {
         val tab = tabs.find { it.id == tabId } ?: return false
         activeTabId = tab.id
+        saveActiveProfileTabs()
         return true
     }
 
@@ -949,6 +1062,7 @@ class BrowserSessionManager private constructor() {
         }
         tabs.clear()
         activeTabId = null
+        saveActiveProfileTabs()
     }
 
     fun closeTab(tabId: String): Boolean {
@@ -981,6 +1095,7 @@ class BrowserSessionManager private constructor() {
             val nextIndex = (index - 1).coerceAtLeast(0)
             activeTabId = tabs[nextIndex].id
         }
+        saveActiveProfileTabs()
         return true
     }
 
@@ -1027,6 +1142,7 @@ class BrowserSessionManager private constructor() {
                 val fresh = BrowserTabSession(initialUrl = "", initialTitle = "New Tab", profileId = currentProfile.id)
                 tabs.add(fresh)
                 activeTabId = fresh.id
+                saveTabsForProfile(ctx, currentProfile.id, tabs.toList(), activeTabId)
                 onDone()
             }
         }
@@ -1109,6 +1225,7 @@ class BrowserSessionManager private constructor() {
         tab.url = effectiveUrl
         tab.isLoading = true
         tab.startLoadingWatchdog(mainHandler)
+        saveActiveProfileTabs()
 
         val load: () -> Unit = load@{
             try {
@@ -1171,6 +1288,7 @@ class BrowserSessionManager private constructor() {
 
     fun setDesktopMode(tab: BrowserTabSession, enable: Boolean, context: Context? = null) {
         tab.isDesktopMode = enable
+        saveActiveProfileTabs()
         mainHandler.post {
             val effectiveCtx = context ?: appContext
             val wv = tab.webView ?: run {
@@ -1389,9 +1507,20 @@ class BrowserSessionManager private constructor() {
                     }
                     setAutomationInput(tab, tab.aiBusy)
                     if (tab.agentInputLock) view?.evaluateJavascript(BrowserAutomationScripts.agentInputLock(true, tab.agentZoomPinned), null)
+                    saveTabsForProfile(context.applicationContext, tab.profileId, if (tab.profileId == activeProfileId) tabs.toList() else profileRuntimes[tab.profileId]?.tabs.orEmpty(), if (tab.profileId == activeProfileId) activeTabId else profileRuntimes[tab.profileId]?.activeTabId)
+                    runCatching { cookieManagerForProfile(profileForId(tab.profileId).webViewProfileName).flush() }
                     view?.postDelayed({
                         tab.capturePreview()
                     }, 400)
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload)
+                    if (!url.isNullOrBlank() && url != "about:blank" && !url.startsWith("data:") && url != tab.url) {
+                        tab.url = url
+                        saveTabsForProfile(context.applicationContext, tab.profileId, if (tab.profileId == activeProfileId) tabs.toList() else profileRuntimes[tab.profileId]?.tabs.orEmpty(), if (tab.profileId == activeProfileId) activeTabId else profileRuntimes[tab.profileId]?.activeTabId)
+                        runCatching { cookieManagerForProfile(profileForId(tab.profileId).webViewProfileName).flush() }
+                    }
                 }
 
                 override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -1613,7 +1742,10 @@ class BrowserSessionManager private constructor() {
                 }
 
                 override fun onReceivedTitle(view: WebView?, title: String?) {
-                    if (!title.isNullOrBlank()) tab.title = title
+                    if (!title.isNullOrBlank()) {
+                        tab.title = title
+                        if (tab.url.isNotBlank()) saveActiveProfileTabs()
+                    }
                 }
 
                 // window.open / target=_blank: open a real tab that keeps window.opener, like Chrome.
@@ -1633,6 +1765,7 @@ class BrowserSessionManager private constructor() {
                     tabs.add(popupTab)
                     // Leave AI-driven tabs in front so automation keeps the tab it is working on
                     if (!tab.aiBusy) activeTabId = popupTab.id
+                    saveActiveProfileTabs()
                     resultMsg.sendToTarget()
                     return true
                 }

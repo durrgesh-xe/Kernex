@@ -4,7 +4,10 @@ import ai.antigem.theme.pageWallpaper
 import ai.antigem.theme.chatPartBackground
 import ai.antigem.data.clipboard.SafeClipboard
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -454,6 +457,34 @@ fun FileExplorer(
         }
     }
 
+    var pendingSaveEntry by remember { mutableStateOf<ExplorerEntry?>(null) }
+    val saveAsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
+        val entry = pendingSaveEntry
+        pendingSaveEntry = null
+        if (uri != null && entry != null) {
+            scope.launch {
+                busy = "Saving ${entry.name}…"
+                busyProgress = null
+                val res = try {
+                    FileOpener.saveToUri(context, entry.path, uri, size = entry.size, local = side == ExplorerSide.PHONE) {
+                        busyProgress = it
+                    }
+                } finally {
+                    busy = null
+                    busyProgress = null
+                }
+                res.onSuccess { snack("Saved ${entry.name}") }
+                    .onFailure { snack(it.message ?: "Could not save ${entry.name}") }
+            }
+        }
+    }
+
+    fun saveAs(e: ExplorerEntry) {
+        if (busy != null || e.isDir) return
+        pendingSaveEntry = e
+        saveAsLauncher.launch(e.name)
+    }
+
     fun openInIde(e: ExplorerEntry, force: Boolean = false) {
         scope.launch {
             busy = "Opening ${e.name}…"
@@ -489,6 +520,7 @@ fun FileExplorer(
         OpenChoice.IDE -> if (ideAvailable) openInIde(e) else openExternal(e)
         OpenChoice.EXTERNAL -> openExternal(e)
         OpenChoice.PREVIEW -> preview(e)
+        OpenChoice.SAVE_AS -> saveAs(e)
         OpenChoice.SHARE -> shareOne(e)
     }
 
@@ -1079,6 +1111,7 @@ fun FileExplorer(
             onOpenWith = { close(); openWithFor = e },
             onOpenInIde = { close(); openInIde(e) },
             onOpenFolderInIde = { close(); onOpenFolderInIde?.invoke(e.path) },
+            onSaveAs = if (!e.isDir) ({ close(); saveAs(e) }) else null,
             onShare = { close(); shareEntries(listOf(e)) },
             onCopy = { close(); ExplorerClipboard.set(listOf(e), move = false, side); snack(if (phoneTab) L.files.fileExplorer.copiedOpenAFolderEitherTab else L.files.fileExplorer.copiedOpenAFolderAndTap) },
             onCut = { close(); ExplorerClipboard.set(listOf(e), move = true, side); snack(if (phoneTab) L.files.fileExplorer.cutOpenAFolderEitherTab else L.files.fileExplorer.cutOpenAFolderAndTap) },
@@ -1112,7 +1145,7 @@ fun FileExplorer(
             ideAvailable = ideAvailable,
             onChoose = { choice, rememberIt ->
                 openWithFor = null
-                if (rememberIt) {
+                if (rememberIt && choice != OpenChoice.SHARE && choice != OpenChoice.SAVE_AS) {
                     ExplorerPrefs.rememberChoice(FileKinds.extOf(e.name), choice)
                     snack(".${FileKinds.extOf(e.name)} files now open with: ${choice.label}. Change it in Sort & view.")
                 }

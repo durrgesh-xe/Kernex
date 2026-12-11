@@ -179,6 +179,7 @@ internal fun EntryActionsSheet(
     onOpenWith: () -> Unit,
     onOpenInIde: () -> Unit,
     onOpenFolderInIde: () -> Unit,
+    onSaveAs: (() -> Unit)? = null,
     onShare: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
@@ -219,6 +220,7 @@ internal fun EntryActionsSheet(
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
                 QuickAction(if (entry.isDir) R.drawable.sicon_folder_open else R.drawable.sicon_open_new, L.common.open, onClick = onOpen)
+                if (!entry.isDir && onSaveAs != null) QuickAction(R.drawable.sicon_save, "Save as", onClick = onSaveAs)
                 if (!entry.isDir) QuickAction(R.drawable.sicon_share, L.common.share, onClick = onShare)
                 QuickAction(R.drawable.sicon_copy, L.common.copy, onClick = onCopy)
                 QuickAction(R.drawable.sicon_cut, L.files.explorerDialogs.cut, onClick = onCut)
@@ -237,6 +239,7 @@ internal fun EntryActionsSheet(
                 if (caps.openFolderInIde) SheetRow(R.drawable.sicon_code, L.files.explorerDialogs.openFolderInIde, L.files.explorerDialogs.useItAsTheActiveProject, tint = MaterialTheme.colorScheme.primary, onClick = onOpenFolderInIde)
             } else {
                 SheetRow(R.drawable.sicon_apps, L.files.explorerDialogs.openWith, L.files.explorerDialogs.chooseTheEditorOrAnotherApp, onClick = onOpenWith)
+                if (onSaveAs != null) SheetRow(R.drawable.sicon_save, "Save as...", "Save a copy to any folder on this device", onClick = onSaveAs)
                 if (caps.ide) SheetRow(R.drawable.sicon_code, L.files.explorerDialogs.openInCodeEditor, if (entry.kind.isTextual || entry.kind == FileKind.IMAGE) null else L.files.explorerDialogs.notATextFileMayNot, onClick = onOpenInIde)
             }
             if (!entry.isDir && FileKinds.isBrowsableArchive(entry.name)) SheetRow(R.drawable.sicon_box, L.files.explorerDialogs.viewContents, onClick = onViewArchive)
@@ -300,9 +303,10 @@ internal fun openOptionsFor(entry: ExplorerEntry, ideAvailable: Boolean, content
         FileKinds.isBrowsableArchive(entry.name) -> OpenOption(OpenChoice.PREVIEW, R.drawable.sicon_box, L.files.explorerDialogs.viewContents, L.files.explorerDialogs.seeWhatIsInsideThenExtract, recommended = k == FileKind.ARCHIVE)
         else -> null
     }
-    // sending the file to another app is always offered, last
+    // saving or sending the file is always offered
+    val saveAs = OpenOption(OpenChoice.SAVE_AS, R.drawable.sicon_save, "Save as", "Save to any folder on your device", recommended = false)
     val share = OpenOption(OpenChoice.SHARE, R.drawable.sicon_share, L.common.share, L.files.explorerDialogs.sendItToAnotherApp, recommended = false)
-    val list = listOfNotNull(ide, preview, external, share)
+    val list = listOfNotNull(ide, preview, external, saveAs, share)
     // exactly one recommendation, and it goes first
     val rec = list.firstOrNull { it.recommended } ?: list.first()
     return listOf(rec.copy(recommended = true)) + list.filter { it !== rec }.map { it.copy(recommended = false) }
@@ -334,7 +338,7 @@ internal fun OpenWithSheet(
             Spacer(Modifier.height(14.dp))
             options.forEach { o ->
                 Surface(
-                    onClick = { onChoose(o.choice, remember && ext.isNotBlank() && o.choice != OpenChoice.SHARE) },
+                    onClick = { onChoose(o.choice, remember && ext.isNotBlank() && o.choice != OpenChoice.SHARE && o.choice != OpenChoice.SAVE_AS) },
                     shape = RoundedCornerShape(16.dp),
                     color = if (o.recommended) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceContainerLow,
                     border = if (o.recommended) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,

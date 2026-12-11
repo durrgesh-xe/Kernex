@@ -1426,6 +1426,12 @@ class MainActivity : ComponentActivity() {
         if (chroot.isActiveNow()) chroot.scope.launch { chroot.refreshDns(applicationContext) }
     }
 
+    override fun onStop() {
+        chatViewModel.flushDraftsNow()
+        ai.antigem.ui.browser.BrowserSessionManager.instance.persistState(this)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIncomingFileIntent(intent)

@@ -1058,6 +1058,17 @@ fun ChatScreen(
     // text, cursor and keyboard stay as they are
     var inputExpanded by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        viewModel.restoreDraftConversation(activeConversationKey)
+        val restored = viewModel.getDraft(activeConversationKey)
+        if (restored.text.isNotEmpty() && inputState.text.isEmpty()) {
+            inputState.edit {
+                replace(0, length, restored.text)
+                selection = restored.selection
+            }
+        }
+    }
+
     LaunchedEffect(currentConv?.id) {
         val newKey = currentConv?.id ?: "new"
         if (newKey != activeConversationKey) {
@@ -1065,12 +1076,15 @@ fun ChatScreen(
             val carry = carryDraftToNewChat[0] && currentConv?.title == "New Chat"
             carryDraftToNewChat[0] = false
             if (carry) {
-                // the new chat started again with another agent: the text stays in the box and becomes this chat's
-                // draft (the left chat is gone, so is its copy)
-                viewModel.clearDraft(activeConversationKey)
+                // the new chat started again with another agent: the text and attachments stay in the box and become
+                // this chat's draft (the left chat is gone, so is its copy)
+                val currentVal = TextFieldValue(inputState.text.toString(), inputState.selection)
+                viewModel.setDraft(newKey, currentVal)
+                viewModel.switchDraftConversation(activeConversationKey, newKey, carryToNew = true)
                 activeConversationKey = newKey
             } else {
                 viewModel.setDraft(activeConversationKey, TextFieldValue(inputState.text.toString(), inputState.selection))
+                viewModel.switchDraftConversation(activeConversationKey, newKey, carryToNew = false)
                 activeConversationKey = newKey
                 val draft = viewModel.getDraft(newKey)
                 inputState.edit {

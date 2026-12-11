@@ -642,29 +642,82 @@ fun SettingsDialog(
                 topTabSections.indexOf(topDashboardTabOf(currentSection)).coerceAtLeast(0)
             }
             val pagerState = rememberPagerState(initialPage = activeTopIdx) { topTabSections.size }
+            var wasTopLevelTab by remember { mutableStateOf(isTopLevelTab) }
+            var programmaticScrollTarget by remember { mutableStateOf<Int?>(null) }
 
-            LaunchedEffect(activeTopIdx, isTopLevelTab) {
-                if (isTopLevelTab && pagerState.currentPage != activeTopIdx) {
-                    pagerState.animateScrollToPage(activeTopIdx)
+            LaunchedEffect(activeTopIdx, isTopLevelTab, topTabSections.size) {
+                val justReturnedToTabs = !wasTopLevelTab && isTopLevelTab
+                wasTopLevelTab = isTopLevelTab
+                if (!isTopLevelTab || topTabSections.isEmpty()) {
+                    programmaticScrollTarget = null
+                    return@LaunchedEffect
                 }
-            }
-            LaunchedEffect(pagerState.settledPage, isTopLevelTab) {
-                if (!isTopLevelTab) return@LaunchedEffect
-                val swipedSection = topTabSections.getOrNull(pagerState.settledPage) ?: return@LaunchedEffect
-                if (swipedSection != currentSection) {
-                    if (serversUnsaved && currentSection == SettingsSection.SERVERS) {
-                        val srvIdx = topTabSections.indexOf(SettingsSection.SERVERS).coerceAtLeast(0)
-                        pagerState.animateScrollToPage(srvIdx)
-                        pendingLeave = { currentSection = swipedSection }
-                    } else {
-                        searchReturn = null
-                        currentSection = swipedSection
+                val boundedIdx = activeTopIdx.coerceIn(0, topTabSections.lastIndex)
+                if (pagerState.currentPage != boundedIdx || pagerState.settledPage != boundedIdx) {
+                    programmaticScrollTarget = boundedIdx
+                    try {
+                        if (justReturnedToTabs) {
+                            pagerState.scrollToPage(boundedIdx)
+                        } else {
+                            pagerState.animateScrollToPage(boundedIdx)
+                        }
+                    } finally {
+                        if (programmaticScrollTarget == boundedIdx) {
+                            programmaticScrollTarget = null
+                        }
                     }
                 }
             }
+            LaunchedEffect(pagerState, topTabSections) {
+                var prevSettled = pagerState.settledPage
+                var sawUserScroll = false
+                snapshotFlow { Triple(pagerState.settledPage, pagerState.isScrollInProgress, isTopLevelTab) }
+                    .collect { (settled, scrolling, topLevel) ->
+                        if (!topLevel) {
+                            sawUserScroll = false
+                            prevSettled = settled
+                            return@collect
+                        }
+                        val target = programmaticScrollTarget
+                        if (scrolling) {
+                            if (target == null) sawUserScroll = true
+                            return@collect
+                        }
+                        if (target != null && settled != target) {
+                            prevSettled = settled
+                            sawUserScroll = false
+                            return@collect
+                        }
+                        if (sawUserScroll && settled != prevSettled) {
+                            sawUserScroll = false
+                            prevSettled = settled
+                            val swipedSection = topTabSections.getOrNull(settled) ?: return@collect
+                            if (swipedSection != currentSection) {
+                                if (serversUnsaved && currentSection == SettingsSection.SERVERS) {
+                                    val srvIdx = topTabSections.indexOf(SettingsSection.SERVERS).coerceAtLeast(0)
+                                    programmaticScrollTarget = srvIdx
+                                    try {
+                                        pagerState.animateScrollToPage(srvIdx)
+                                    } finally {
+                                        if (programmaticScrollTarget == srvIdx) programmaticScrollTarget = null
+                                    }
+                                    pendingLeave = { currentSection = swipedSection }
+                                } else {
+                                    searchReturn = null
+                                    currentSection = swipedSection
+                                }
+                            }
+                        } else {
+                            sawUserScroll = false
+                            prevSettled = settled
+                        }
+                    }
+            }
 
             val displayedSection = if (isTopLevelTab) {
-                topTabSections.getOrElse(pagerState.currentPage) { currentSection }
+                val targetIdx = programmaticScrollTarget
+                    ?: if (!wasTopLevelTab) activeTopIdx else pagerState.currentPage
+                topTabSections.getOrElse(targetIdx) { currentSection }
             } else {
                 currentSection
             }
@@ -788,26 +841,45 @@ fun SettingsDialog(
                         val subTabs = listOf("Appearance", "Background")
                         val subPagerState = rememberPagerState(initialPage = appearanceSubTab.coerceIn(0, 1)) { subTabs.size }
                         val subScope = rememberCoroutineScope()
+                        var subProgrammaticTarget by remember { mutableStateOf<Int?>(null) }
                         LaunchedEffect(appearanceSubTab) {
                             val target = appearanceSubTab.coerceIn(0, 1)
-                            if (subPagerState.currentPage != target) {
-                                subPagerState.animateScrollToPage(target)
+                            if (subPagerState.currentPage != target || subPagerState.settledPage != target) {
+                                subProgrammaticTarget = target
+                                try {
+                                    subPagerState.animateScrollToPage(target)
+                                } finally {
+                                    if (subProgrammaticTarget == target) subProgrammaticTarget = null
+                                }
                             }
                         }
-                        LaunchedEffect(subPagerState.settledPage) {
-                            if (appearanceSubTab != subPagerState.settledPage) {
-                                appearanceSubTab = subPagerState.settledPage
-                            }
+                        LaunchedEffect(subPagerState) {
+                            snapshotFlow { subPagerState.settledPage to subPagerState.isScrollInProgress }
+                                .collect { (settled, scrolling) ->
+                                    if (scrolling) return@collect
+                                    val target = subProgrammaticTarget
+                                    if (target != null && settled != target) return@collect
+                                    if (appearanceSubTab != settled) {
+                                        appearanceSubTab = settled
+                                    }
+                                }
                         }
                         Column(modifier = Modifier.fillMaxSize()) {
                             ai.antigem.design.AixenFilterTabs(
                                 tabs = subTabs,
-                                selectedIndex = subPagerState.currentPage.coerceIn(0, 1),
+                                selectedIndex = (subProgrammaticTarget ?: subPagerState.currentPage).coerceIn(0, 1),
                                 isDark = isDark,
                                 pagePosition = (subPagerState.currentPage + subPagerState.currentPageOffsetFraction).coerceIn(0f, 1f),
                                 onSelect = { idx ->
                                     appearanceSubTab = idx
-                                    subScope.launch { subPagerState.animateScrollToPage(idx) }
+                                    subScope.launch {
+                                        subProgrammaticTarget = idx
+                                        try {
+                                            subPagerState.animateScrollToPage(idx)
+                                        } finally {
+                                            if (subProgrammaticTarget == idx) subProgrammaticTarget = null
+                                        }
+                                    }
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -815,6 +887,7 @@ fun SettingsDialog(
                             )
                             HorizontalPager(
                                 state = subPagerState,
+                                key = { page -> subTabs.getOrElse(page) { page.toString() } },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
@@ -1224,6 +1297,7 @@ fun SettingsDialog(
             if (isTopLevelTab) {
                 HorizontalPager(
                     state = pagerState,
+                    key = { page -> topTabSections.getOrNull(page)?.name ?: page },
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)

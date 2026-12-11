@@ -1,6 +1,9 @@
 package ai.antigem.ui.files
 
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -51,6 +54,7 @@ class FileLinkOpener internal constructor(private val context: Context, private 
     internal var busy by mutableStateOf<String?>(null)
     internal var progress by mutableStateOf<Float?>(null)
     internal var sheet by mutableStateOf<SheetRequest?>(null)
+    internal var saveAsRequest by mutableStateOf<FileProbe.Result.Found?>(null)
     internal var archive by mutableStateOf<FileProbe.Result.Found?>(null)
     internal var extractTo by mutableStateOf<FileProbe.Result.Found?>(null)
     /** A picture shown in the built-in viewer (the same one as for images in a chat). */
@@ -115,6 +119,7 @@ class FileLinkOpener internal constructor(private val context: Context, private 
             OpenChoice.IDE -> openInIde(f, force = true)
             OpenChoice.EXTERNAL -> openExternal(f)
             OpenChoice.SHARE -> share(f)
+            OpenChoice.SAVE_AS -> saveAsRequest = f
             OpenChoice.PREVIEW -> when (FileKinds.of(f.name)) {
                 FileKind.MARKDOWN -> onPreviewMarkdown(f.path)
                 FileKind.VIDEO -> FullscreenVideo.play(context, f.path, f.name)
@@ -130,6 +135,19 @@ class FileLinkOpener internal constructor(private val context: Context, private 
         val uri = try { uriOf(f) } finally { busy = null }
         uri.onSuccess { FileOpener.share(context, listOf(it to f.name))?.let(::toast) }
             .onFailure { toast(it.message ?: L.files.fileLinkOpener.couldNotShareName(f.name)) }
+    }
+
+    internal fun saveToUri(f: FileProbe.Result.Found, targetUri: Uri) = launchJob {
+        busy = "Saving ${f.name}…"
+        progress = null
+        val res = try {
+            FileOpener.saveToUri(context, f.path, targetUri, size = f.size, local = f.local) { progress = it }
+        } finally {
+            busy = null
+            progress = null
+        }
+        res.onSuccess { AppToastHelper.showToast("Saved ${f.name}", ChatToastType.SUCCESS) }
+            .onFailure { toast(it.message ?: "Could not save ${f.name}") }
     }
 
     /** A content uri other apps can read: a file on this phone directly, a bridge file copied here first. */
@@ -213,6 +231,21 @@ fun rememberFileLinkOpener(
 
 @Composable
 fun FileLinkOpenerHost(opener: FileLinkOpener) {
+    var pendingSaveFile by remember { mutableStateOf<FileProbe.Result.Found?>(null) }
+    val saveAsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
+        val file = pendingSaveFile
+        pendingSaveFile = null
+        if (uri != null && file != null) {
+            opener.saveToUri(file, uri)
+        }
+    }
+    LaunchedEffect(opener.saveAsRequest) {
+        val target = opener.saveAsRequest ?: return@LaunchedEffect
+        opener.saveAsRequest = null
+        pendingSaveFile = target
+        saveAsLauncher.launch(target.name)
+    }
+
     opener.sheet?.let { req ->
         val f = req.file
         val entry = remember(f) { ExplorerEntry(f.name, f.path, isDir = false, size = f.size) }
@@ -224,11 +257,16 @@ fun FileLinkOpenerHost(opener: FileLinkOpener) {
             onChoose = { choice, rememberIt ->
                 opener.sheet = null
                 val ext = FileKinds.extOf(f.name)
-                if (rememberIt && ext.isNotBlank()) {
+                if (rememberIt && ext.isNotBlank() && choice != OpenChoice.SHARE && choice != OpenChoice.SAVE_AS) {
                     ExplorerPrefs.rememberChoice(ext, choice)
                     AppToastHelper.showToast(".$ext files now open with: ${choice.label}. Change it in Files › Sort & view.", ChatToastType.INFO)
                 }
-                opener.perform(f, choice)
+                if (choice == OpenChoice.SAVE_AS) {
+                    pendingSaveFile = f
+                    saveAsLauncher.launch(f.name)
+                } else {
+                    opener.perform(f, choice)
+                }
             },
             onDismiss = { opener.sheet = null }
         )
