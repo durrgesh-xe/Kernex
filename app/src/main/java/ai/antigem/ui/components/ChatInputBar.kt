@@ -467,13 +467,15 @@ fun ChatInputBar(
             preCursorText = pre,
             postCursorText = post,
             onPartialText = { partial ->
+                val romanized = ai.antigem.data.audio.SpeechRomanizer.toRomanHinglish(partial)
                 val sep = if (baseTextBeforeDictation.isNotBlank() && !baseTextBeforeDictation.endsWith(" ")) " " else ""
-                val combined = baseTextBeforeDictation + sep + partial
+                val combined = baseTextBeforeDictation + sep + romanized
                 textFieldState.setTextAndPlaceCursorAtEnd(combined)
             },
             onFinalText = { finalText ->
+                val romanized = ai.antigem.data.audio.SpeechRomanizer.toRomanHinglish(finalText)
                 val sep = if (baseTextBeforeDictation.isNotBlank() && !baseTextBeforeDictation.endsWith(" ")) " " else ""
-                val combined = baseTextBeforeDictation + sep + finalText
+                val combined = baseTextBeforeDictation + sep + romanized
                 textFieldState.setTextAndPlaceCursorAtEnd(combined)
                 baseTextBeforeDictation = combined
             },
@@ -543,8 +545,9 @@ fun ChatInputBar(
             postCursorText = post,
             onPartialText = { /* In auto transcribe mode, we finalize upon tapping stop */ },
             onFinalText = { finalText ->
+                val romanized = ai.antigem.data.audio.SpeechRomanizer.toRomanHinglish(finalText)
                 val sep = if (baseTextBeforeDictation.isNotBlank() && !baseTextBeforeDictation.endsWith(" ")) " " else ""
-                val combined = baseTextBeforeDictation + sep + finalText
+                val combined = baseTextBeforeDictation + sep + romanized
                 textFieldState.setTextAndPlaceCursorAtEnd(combined)
             },
             onError = { err ->
@@ -562,10 +565,11 @@ fun ChatInputBar(
 
         if (currentMode == AudioRecordMode.TRANSCRIBE) {
             speechManager?.stopTranscriptionSession { finalText ->
-                if (finalText.isNotBlank()) {
+                val romanized = ai.antigem.data.audio.SpeechRomanizer.toRomanHinglish(finalText)
+                if (romanized.isNotBlank()) {
                     val cur = baseTextBeforeDictation
                     val sep = if (cur.isNotBlank() && !cur.endsWith(" ")) " " else ""
-                    val combined = cur + sep + finalText
+                    val combined = cur + sep + romanized
                     textFieldState.setTextAndPlaceCursorAtEnd(combined)
                     if (andSend) {
                         if (!isAuth) {

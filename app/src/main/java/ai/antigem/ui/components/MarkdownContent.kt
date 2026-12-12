@@ -103,6 +103,26 @@ enum class TableAlignment { LEFT, CENTER, RIGHT }
 enum class AlertType { NOTE, TIP, IMPORTANT, WARNING, CAUTION }
 
 @androidx.compose.runtime.Immutable
+data class DismissErrorScope(
+    val dismissedKeys: Set<String>,
+    val onDismiss: (String) -> Unit
+)
+
+val LocalDismissErrorScope = compositionLocalOf<DismissErrorScope?> { null }
+val LocalOnDismissAgentError = compositionLocalOf<(() -> Unit)?> { null }
+
+fun MarkdownBlock.AgentError.dismissFingerprint(): String =
+    ai.antigem.data.agent.DismissedErrorStore.fingerprint(
+        title = title,
+        userMessage = userMessage,
+        shortError = shortError,
+        fullError = fullError,
+        errorCode = errorCode,
+        errorId = errorId,
+        rawJson = rawJson
+    )
+
+@androidx.compose.runtime.Immutable
 sealed class MarkdownBlock {
     @androidx.compose.runtime.Immutable
     data class Paragraph(val text: String) : MarkdownBlock()
@@ -688,17 +708,44 @@ fun MarkdownContent(
     }
 
     val inFeed = isInFeedSelection()
+    val dismissScope = LocalDismissErrorScope.current
+    val blockErrorKeys = remember(blocks) {
+        val occ = mutableMapOf<String, Int>()
+        blocks.map { b ->
+            if (b is MarkdownBlock.AgentError) {
+                val base = b.dismissFingerprint()
+                val n = occ[base] ?: 0
+                occ[base] = n + 1
+                "$base#$n"
+            } else null
+        }
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         blocks.forEachIndexed { index, block ->
+            val errKey = blockErrorKeys[index]
+            if (errKey != null && dismissScope != null && errKey in dismissScope.dismissedKeys) {
+                return@forEachIndexed
+            }
             val blockView: @Composable () -> Unit = {
-                MarkdownBlockView(
-                    block = block,
-                    onApproveTool = onApproveTool,
-                    onRejectTool = onRejectTool,
-                    onTerminateTool = onTerminateTool,
-                    onSubmitChoices = onSubmitChoices,
-                    onSkipChoices = onSkipChoices
-                )
+                val inner: @Composable () -> Unit = {
+                    MarkdownBlockView(
+                        block = block,
+                        onApproveTool = onApproveTool,
+                        onRejectTool = onRejectTool,
+                        onTerminateTool = onTerminateTool,
+                        onSubmitChoices = onSubmitChoices,
+                        onSkipChoices = onSkipChoices
+                    )
+                }
+                if (errKey != null && dismissScope != null) {
+                    CompositionLocalProvider(
+                        LocalOnDismissAgentError provides { dismissScope.onDismiss(errKey) }
+                    ) {
+                        inner()
+                    }
+                } else {
+                    inner()
+                }
             }
             if (inFeed) {
                 // the chat's text selection: text, code and details blocks flow together; a tool card is an island of
@@ -1576,7 +1623,8 @@ private fun capErrorText(text: String, max: Int): String {
 @Composable
 fun AgentErrorCard(
     error: MarkdownBlock.AgentError,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDelete: (() -> Unit)? = LocalOnDismissAgentError.current
 ) {
     val context = LocalContext.current
     var isExpanded by remember { mutableStateOf(false) }
@@ -1655,6 +1703,21 @@ fun AgentErrorCard(
                         tint = errorColor.copy(alpha = 0.7f),
                         modifier = Modifier.size(14.dp)
                     )
+                }
+
+                if (onDelete != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.sicon_delete),
+                            contentDescription = L.common.delete,
+                            tint = errorColor.copy(alpha = 0.7f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
 

@@ -1311,8 +1311,48 @@ fun ChatScreen(
     val rowMessages = feedSnapshot?.messages ?: emptyList()
     val feedNotReady = feedSnapshot == null && messages.isNotEmpty()
     // folding steps into pills parses nothing: done here, so opening or closing a pill is instant
-    val feedItems = remember(feedSnapshot, groupAgentSteps, groupStepsMin, expandedStepGroups) {
-        StepGroups.apply(feedSnapshot?.rows ?: emptyList(), groupAgentSteps, groupStepsMin, expandedStepGroups, rowMessages)
+    val dismissedErrorKeys = ai.antigem.data.agent.DismissedErrorStore.dismissedKeysFor(context, convKey)
+    val (feedItems, errorItemDismissKeys) = remember(feedSnapshot, groupAgentSteps, groupStepsMin, expandedStepGroups, dismissedErrorKeys) {
+        val grouped = StepGroups.apply(feedSnapshot?.rows ?: emptyList(), groupAgentSteps, groupStepsMin, expandedStepGroups, rowMessages)
+        val occCounts = mutableMapOf<String, Int>()
+        val keysMap = mutableMapOf<String, String>()
+        val msgHadDismissedError = mutableSetOf<String>()
+        val msgHasVisibleContent = mutableSetOf<String>()
+        val firstPass = grouped.filter { item ->
+            when (item) {
+                is ChatFeedItem.AssistantBlock -> {
+                    val block = item.block
+                    if (block is MarkdownBlock.AgentError) {
+                        val base = block.dismissFingerprint()
+                        val occ = occCounts[base] ?: 0
+                        occCounts[base] = occ + 1
+                        val errKey = "$base#$occ"
+                        if (errKey in dismissedErrorKeys) {
+                            msgHadDismissedError += item.messageId
+                            false
+                        } else {
+                            keysMap[item.key] = errKey
+                            msgHasVisibleContent += item.messageId
+                            true
+                        }
+                    } else {
+                        msgHasVisibleContent += item.messageId
+                        true
+                    }
+                }
+                is ChatFeedItem.StepGroup -> {
+                    item.steps.firstOrNull()?.messageId?.let { msgHasVisibleContent += it }
+                    true
+                }
+                else -> true
+            }
+        }
+        val cleaned = if (msgHadDismissedError.isEmpty()) firstPass else firstPass.filter { item ->
+            item !is ChatFeedItem.AssistantFooter ||
+                item.message.id !in msgHadDismissedError ||
+                item.message.id in msgHasVisibleContent
+        }
+        cleaned to keysMap
     }
 
     // Fresh LazyListState per conversation — restores saved position if returning, or initializes directly at bottom
@@ -2998,6 +3038,7 @@ fun ChatScreen(
                                                     .padding(horizontal = 16.dp, vertical = 2.dp)
                                             ) {
                                                 val isTool = feedItem.block is MarkdownBlock.AgentTool
+                                                val errDismissKey = errorItemDismissKeys[feedItem.key]
                                                 val blockView: @Composable () -> Unit = {
                                                     MarkdownBlockView(
                                                         block = feedItem.block,
@@ -3016,7 +3057,10 @@ fun ChatScreen(
                                                 CompositionLocalProvider(
                                                     ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key,
                                                     LocalFeedItem provides if (island || feedItem.block.isFeedText) feedItem.key else null,
-                                                    LocalFeedIsland provides if (island) feedItem.key else null
+                                                    LocalFeedIsland provides if (island) feedItem.key else null,
+                                                    ai.antigem.ui.components.LocalOnDismissAgentError provides if (errDismissKey != null) {
+                                                        { ai.antigem.data.agent.DismissedErrorStore.dismiss(context, convKey, errDismissKey) }
+                                                    } else null
                                                 ) {
                                                     blockView()
                                                 }
@@ -3050,7 +3094,15 @@ fun ChatScreen(
                                             )
                                         }
                                         is ChatFeedItem.StreamingMessage -> {
-                                            CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
+                                            val dismissScope = remember(dismissedErrorKeys, convKey) {
+                                                ai.antigem.ui.components.DismissErrorScope(dismissedErrorKeys) { key ->
+                                                    ai.antigem.data.agent.DismissedErrorStore.dismiss(context, convKey, key)
+                                                }
+                                            }
+                                            CompositionLocalProvider(
+                                                LocalFeedItem provides feedItem.key,
+                                                ai.antigem.ui.components.LocalDismissErrorScope provides dismissScope
+                                            ) {
                                                 MessageBubble(
                                                     message = feedItem.message,
                                                     modelId = selectedModelId,

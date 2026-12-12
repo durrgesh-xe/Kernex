@@ -643,6 +643,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val copies = ai.antigem.data.files.AttachedFiles.takeCopiesOf(getApplication(), id)
         if (copies.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) { ai.antigem.data.files.FileExplorerApi.delete(copies) }
         clearDraft(id)
+        ai.antigem.data.agent.DismissedErrorStore.clearConversation(getApplication(), id)
         // Jarvis forgets it too: a deleted Jarvis chat is replaced by a new one on the next message
         ai.antigem.data.jarvis.JarvisController.onChatDeleted(id)
         // Agent memory: its history file goes too (memories it saved stay)
