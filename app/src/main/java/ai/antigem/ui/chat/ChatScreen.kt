@@ -107,6 +107,7 @@ import ai.antigem.ui.models.ThinkingSelectorBottomSheet
 import ai.antigem.ui.settings.SettingsDialog
 import ai.antigem.ui.components.MarkdownBlock
 import ai.antigem.ui.components.MarkdownBlockView
+import ai.antigem.ui.components.dismissFingerprint
 import ai.antigem.ui.components.isSelectableText
 import ai.antigem.ui.components.isFeedText
 import ai.antigem.ui.components.feedPlainText
