@@ -108,6 +108,7 @@ import ai.antigem.data.voice.AgyVoice
 import ai.antigem.data.voice.AgyVoiceCall
 import ai.antigem.data.voice.AgyVoiceCall.Phase
 import ai.antigem.data.voice.AgyVoicePreferences
+import ai.antigem.data.voice.AgyVoiceScreenShare
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -174,6 +175,14 @@ private fun CallContent(st: AgyVoiceCall.State, agentWorking: Boolean, onOpenAgy
     val context = LocalContext.current
     val voice = AgyVoicePreferences.voiceOf(st.voice)
     val captionsOn by AgyVoicePreferences.captions.collectAsState()
+    val screenSending by AgyVoiceScreenShare.sending.collectAsState()
+    val micLvl by AgyVoiceCall.micLevel.collectAsState()
+    val outLvl by AgyVoiceCall.voiceLevel.collectAsState()
+    val bgEnergy by animateFloatAsState(
+        targetValue = max(outLvl, if (st.muted) 0f else micLvl * 0.7f),
+        animationSpec = tween(260),
+        label = "bg_energy"
+    )
     val clock = rememberCallClock(st.connectedAt)
     var showVoices by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
@@ -198,11 +207,20 @@ private fun CallContent(st: AgyVoiceCall.State, agentWorking: Boolean, onOpenAgy
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(rgb(voice.deep).copy(alpha = 1f), Ink, Ink)))
     ) {
-        // soft colour wash behind the orb
+        // soft full-bleed ambient aurora behind the orb (never clipped by a small box)
         Canvas(Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, size.height * 0.37f)
+            val auroraRadius = size.maxDimension * (0.48f + 0.06f * bgEnergy)
             drawCircle(
-                Brush.radialGradient(listOf(rgb(voice.core).copy(alpha = 0.22f), Color.Transparent), center = Offset(size.width / 2, size.height * 0.38f), radius = size.width * 0.9f),
-                radius = size.width * 0.9f, center = Offset(size.width / 2, size.height * 0.38f)
+                Brush.radialGradient(
+                    0.0f to rgb(voice.core).copy(alpha = 0.24f + 0.14f * bgEnergy),
+                    0.45f to rgb(voice.deep).copy(alpha = 0.12f + 0.06f * bgEnergy),
+                    1.0f to Color.Transparent,
+                    center = c,
+                    radius = auroraRadius
+                ),
+                radius = auroraRadius,
+                center = c
             )
         }
         Column(
@@ -245,6 +263,40 @@ private fun CallContent(st: AgyVoiceCall.State, agentWorking: Boolean, onOpenAgy
                 // TalkBack says connecting / reconnecting / ended by itself (not the live talk states: they flip with every turn)
                 modifier = Modifier.fillMaxWidth().semantics { if (st.phase != Phase.LIVE) liveRegion = LiveRegionMode.Polite }
             )
+            if (st.screenSharing) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = { AgyVoiceScreenShare.captureAndSend(forceIfUnchanged = true) },
+                        shape = RoundedCornerShape(50),
+                        color = rgb(voice.core).copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, rgb(voice.glint).copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.sicon_screen_share),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (screenSending) "Sending screen…" else "Screen shared · Tap to send",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
 
             // ---- orb
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -279,13 +331,23 @@ private fun CallContent(st: AgyVoiceCall.State, agentWorking: Boolean, onOpenAgy
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     RoundControl(if (st.muted) R.drawable.sicon_mic_off else R.drawable.sicon_mic, if (st.muted) L.common.unmute else L.common.mute, active = st.muted) { AgyVoiceCall.toggleMute() }
                     RoundControl(if (st.speaker) R.drawable.sicon_volume_up else R.drawable.sicon_hearing, if (st.speaker) L.voice.agyVoiceCallUi.speaker else L.voice.agyVoiceCallUi.earpiece, active = st.speaker, toggledOn = st.speaker, a11yLabel = L.voice.agyVoiceCallUi.speaker) { AgyVoiceCall.toggleSpeaker() }
+                    RoundControl(
+                        R.drawable.sicon_screen_share,
+                        if (st.screenSharing) "Stop" else "Screen",
+                        active = st.screenSharing,
+                        toggledOn = st.screenSharing
+                    ) {
+                        val turningOn = !st.screenSharing
+                        AgyVoiceCall.toggleScreenShare(context)
+                        if (turningOn) AgyVoiceCall.setMinimized(true)
+                    }
                     RoundControl(if (captionsOn) R.drawable.sicon_subtitles else R.drawable.sicon_subtitles_off, L.voice.agyVoiceCallUi.captions, active = captionsOn, toggledOn = captionsOn) {
                         AgyVoicePreferences.setCaptions(!captionsOn)
                     }
                     RoundControl(R.drawable.sicon_tune, L.common.voice, active = false) { showVoices = true }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(onClick = { AgyVoiceCall.end() }, shape = CircleShape, color = CallRed, modifier = Modifier.size(64.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.sicon_call_end), L.voice.agyVoiceCallUi.endCall, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                        Surface(onClick = { AgyVoiceCall.end() }, shape = CircleShape, color = CallRed, modifier = Modifier.size(60.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.sicon_call_end), L.voice.agyVoiceCallUi.endCall, tint = Color.White, modifier = Modifier.size(28.dp)) }
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(L.voice.agyVoiceCallUi.end, color = Color.White.copy(alpha = 0.7f), fontSize = 11.5.sp, modifier = Modifier.clearAndSetSemantics { })
@@ -406,9 +468,9 @@ internal fun OrbCanvas(
     dimmed: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val micA by animateFloatAsState(micLevel, tween(110), label = "mic")
-    val outA by animateFloatAsState(voiceLevel, tween(110), label = "out")
-    val work by animateFloatAsState(if (agentWorking) 1f else 0f, tween(600), label = "work")
+    val micA by animateFloatAsState(micLevel, tween(180), label = "mic")
+    val outA by animateFloatAsState(voiceLevel, tween(180), label = "out")
+    val work by animateFloatAsState(if (agentWorking) 1f else 0f, tween(700), label = "work")
     val dim by animateFloatAsState(if (dimmed) 0.55f else 1f, tween(400), label = "dim")
     var time by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
@@ -420,45 +482,70 @@ internal fun OrbCanvas(
     val glint = rgb(voice.glint)
     val connecting = phase == Phase.CONNECTING || phase == Phase.RECONNECTING
 
-    Canvas(modifier.graphicsLayer { alpha = dim; compositingStrategy = CompositingStrategy.Offscreen }) {
+    Canvas(modifier.graphicsLayer { alpha = dim }) {
         val c = center
-        val base = size.minDimension / 2f * 0.58f
-        val energy = max(outA, micA * 0.75f)
-        val r = base * (1f + 0.025f * sin(time * 1.6f)) * (1f + 0.20f * outA + 0.08f * micA)
+        val maxSafeHalf = size.minDimension / 2f
+        val base = maxSafeHalf * 0.45f
+        val energy = max(outA, micA * 0.72f).coerceIn(0f, 1f)
+        // calm breathing + gentle swell, zero harsh jitter
+        val r = base * (1f + 0.016f * sin(time * 1.15f)) * (1f + 0.11f * outA + 0.045f * micA)
+        val haloRadius = (r * 1.75f).coerceAtMost(maxSafeHalf * 0.96f)
 
-        // glow
+        // soft contained halo (reaches 0 alpha well before canvas bounds so no box edge ever appears)
         drawCircle(
-            Brush.radialGradient(listOf(core.copy(alpha = 0.30f + 0.35f * energy), Color.Transparent), center = c, radius = r * 2.0f),
-            radius = r * 2.0f, center = c
+            Brush.radialGradient(
+                0.0f to core.copy(alpha = 0.24f + 0.18f * energy),
+                0.55f to deep.copy(alpha = 0.12f + 0.08f * energy),
+                1.0f to Color.Transparent,
+                center = c,
+                radius = haloRadius
+            ),
+            radius = haloRadius,
+            center = c
         )
-        // ripples while you talk (and a slow pulse while connecting)
-        val rippleStrength = max(micA, if (connecting) 0.35f else 0f)
-        if (rippleStrength > 0.02f) for (i in 0 until 3) {
-            val p = ((time * (if (connecting) 0.45f else 0.8f)) + i / 3f) % 1f
+        // calm expanding sonar rings when speaking or connecting
+        val rippleStrength = max(micA * 0.7f, if (connecting) 0.30f else outA * 0.45f)
+        if (rippleStrength > 0.03f) for (i in 0 until 2) {
+            val p = ((time * (if (connecting) 0.40f else 0.55f)) + i / 2f) % 1f
+            val ringRadius = (r * (1.04f + p * 0.46f)).coerceAtMost(maxSafeHalf * 0.94f)
+            val fade = sin(p * PI.toFloat()).coerceIn(0f, 1f)
             drawCircle(
-                glint.copy(alpha = (1f - p) * 0.45f * rippleStrength),
-                radius = r * (1.05f + p * 0.85f), center = c, style = Stroke(width = 2.dp.toPx())
+                glint.copy(alpha = fade * 0.30f * rippleStrength),
+                radius = ringRadius,
+                center = c,
+                style = Stroke(width = 1.4.dp.toPx())
             )
         }
-        // body: three wobbling layers
-        val speed = 1f + energy * 2.2f + work * 1.4f
+        // body: three smooth fluid-breathing gradient layers with restrained drift
+        val speed = 0.65f + 0.80f * energy + 0.55f * work
         for (layer in 0 until 3) {
-            val lr = r * (1f - layer * 0.13f)
-            val amp = 0.035f + 0.11f * energy + 0.03f * work + layer * 0.012f
-            val path = blobPath(c, lr, time * speed * (0.55f + layer * 0.3f), amp, layer * 1.7f)
-            val shift = Offset(cos(time * 0.7f + layer * 2f) * lr * 0.18f, sin(time * 0.9f + layer) * lr * 0.18f)
+            val lr = r * (1f - layer * 0.11f)
+            val amp = 0.012f + 0.030f * energy + 0.010f * work + layer * 0.005f
+            val path = blobPath(c, lr, time * speed * (0.60f + layer * 0.22f), amp, layer * 2.1f)
+            val shift = Offset(cos(time * 0.52f + layer * 2f) * lr * 0.055f, sin(time * 0.64f + layer) * lr * 0.055f)
             drawPath(
                 path,
-                Brush.radialGradient(listOf(glint, core, deep), center = c + shift - Offset(lr * 0.25f, lr * 0.3f), radius = lr * 1.5f),
-                alpha = 0.55f + 0.15f * layer
+                Brush.radialGradient(listOf(glint, core, deep), center = c + shift - Offset(lr * 0.20f, lr * 0.24f), radius = lr * 1.45f),
+                alpha = 0.50f + 0.16f * layer
             )
         }
-        // highlight
+        // luminous glass rim + soft specular highlight
         drawCircle(
-            Brush.radialGradient(listOf(Color.White.copy(alpha = 0.32f), Color.Transparent), center = c - Offset(r * 0.32f, r * 0.38f), radius = r * 0.55f),
-            radius = r * 0.55f, center = c - Offset(r * 0.32f, r * 0.38f)
+            glint.copy(alpha = 0.20f + 0.14f * energy),
+            radius = r * 0.98f,
+            center = c,
+            style = Stroke(width = 1.1.dp.toPx())
         )
-        if (connecting) spinner(c, r * 1.22f, time, glint)
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color.White.copy(alpha = 0.26f), Color.Transparent),
+                center = c - Offset(r * 0.28f, r * 0.32f),
+                radius = r * 0.50f
+            ),
+            radius = r * 0.50f,
+            center = c - Offset(r * 0.28f, r * 0.32f)
+        )
+        if (connecting) spinner(c, r * 1.18f, time, glint)
     }
 }
 
@@ -750,7 +837,7 @@ private fun CallLogPanel(log: List<String>, onClose: () -> Unit) {
                 Text(
                     L.common.copy, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) {
-                        if (ai.antigem.data.clipboard.SafeClipboard.copy(context, "Voice call log", "AntiGem voice call log\n" + log.joinToString("\n")))
+                        if (ai.antigem.data.clipboard.SafeClipboard.copy(context, "Voice call log", "Kernex voice call log\n" + log.joinToString("\n")))
                             ai.antigem.ui.components.AppToastHelper.showToast(L.voice.agyVoiceCallUi.callLogCopied, ai.antigem.ui.components.ChatToastType.SUCCESS)
                     }.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
@@ -783,6 +870,7 @@ private fun CallLogPanel(log: List<String>, onClose: () -> Unit) {
 fun AgyVoiceCallPill(agentWorking: Boolean, modifier: Modifier = Modifier) {
     val st by AgyVoiceCall.state.collectAsState()
     if (!st.active || !st.minimized) return
+    val pillCtx = LocalContext.current
     val voice = AgyVoicePreferences.voiceOf(st.voice)
     val clock = rememberCallClock(st.connectedAt)
     val level by AgyVoiceCall.voiceLevel.collectAsState()
@@ -814,6 +902,17 @@ fun AgyVoiceCallPill(agentWorking: Boolean, modifier: Modifier = Modifier) {
                 Text(statusLine(st, agentWorking), color = Color.White.copy(alpha = 0.65f), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (st.phase != Phase.FAILED) {
+                IconButton(onClick = {
+                    if (st.screenSharing) AgyVoiceScreenShare.captureAndSend(forceIfUnchanged = true)
+                    else AgyVoiceCall.toggleScreenShare(pillCtx)
+                }) {
+                    Icon(
+                        painterResource(R.drawable.sicon_screen_share),
+                        contentDescription = if (st.screenSharing) "Send screen" else "Share screen",
+                        tint = if (st.screenSharing) rgb(voice.glint) else Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
                 IconButton(onClick = { AgyVoiceCall.toggleMute() }) {
                     Icon(painterResource(if (st.muted) R.drawable.sicon_mic_off else R.drawable.sicon_mic), if (st.muted) L.common.unmute else L.common.mute, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp))
                 }
@@ -895,6 +994,14 @@ fun AgyVoiceFloatingPanel(
     if (!st.active) return
     val voice = AgyVoicePreferences.voiceOf(st.voice)
     val captionsOn by AgyVoicePreferences.captions.collectAsState()
+    val screenSending by AgyVoiceScreenShare.sending.collectAsState()
+    val micLvl by AgyVoiceCall.micLevel.collectAsState()
+    val outLvl by AgyVoiceCall.voiceLevel.collectAsState()
+    val bgEnergy by animateFloatAsState(
+        targetValue = max(outLvl, if (st.muted) 0f else micLvl * 0.7f),
+        animationSpec = tween(260),
+        label = "bg_energy"
+    )
     val clock = rememberCallClock(st.connectedAt)
     val minimize by rememberUpdatedState(onMinimize)
     val failed = st.phase == Phase.FAILED
@@ -989,17 +1096,24 @@ fun AgyVoiceFloatingPanel(
                 }
                 // ---- controls
                 if (!failed) {
+                    val panelCtx = LocalContext.current
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         RoundControl(if (st.muted) R.drawable.sicon_mic_off else R.drawable.sicon_mic, if (st.muted) L.common.unmute else L.common.mute, active = st.muted) { AgyVoiceCall.toggleMute() }
                         RoundControl(if (st.speaker) R.drawable.sicon_volume_up else R.drawable.sicon_hearing, if (st.speaker) L.voice.agyVoiceCallUi.speaker else L.voice.agyVoiceCallUi.earpiece, active = st.speaker, toggledOn = st.speaker, a11yLabel = L.voice.agyVoiceCallUi.speaker) { AgyVoiceCall.toggleSpeaker() }
+                        RoundControl(
+                            R.drawable.sicon_screen_share,
+                            if (st.screenSharing) "Stop" else "Screen",
+                            active = st.screenSharing,
+                            toggledOn = st.screenSharing
+                        ) { AgyVoiceCall.toggleScreenShare(panelCtx) }
                         RoundControl(if (captionsOn) R.drawable.sicon_subtitles else R.drawable.sicon_subtitles_off, L.voice.agyVoiceCallUi.captions, active = captionsOn, toggledOn = captionsOn) {
                             AgyVoicePreferences.setCaptions(!captionsOn)
                         }
                         RoundControl(R.drawable.sicon_open_new, L.common.open, active = false) { onOpenApp() }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Surface(onClick = { AgyVoiceCall.end() }, shape = CircleShape, color = CallRed, modifier = Modifier.size(56.dp)) {
-                                Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.sicon_call_end), L.voice.agyVoiceCallUi.endCall, tint = Color.White, modifier = Modifier.size(26.dp)) }
+                            Surface(onClick = { AgyVoiceCall.end() }, shape = CircleShape, color = CallRed, modifier = Modifier.size(54.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.sicon_call_end), L.voice.agyVoiceCallUi.endCall, tint = Color.White, modifier = Modifier.size(25.dp)) }
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(L.voice.agyVoiceCallUi.end, color = Color.White.copy(alpha = 0.7f), fontSize = 11.5.sp, modifier = Modifier.clearAndSetSemantics { })

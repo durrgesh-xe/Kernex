@@ -183,6 +183,7 @@ sealed class MarkdownBlock {
     @androidx.compose.runtime.Immutable
     data class Image(val alt: String, val url: String) : MarkdownBlock()
 
+    @androidx.compose.runtime.Immutable
     data class Video(val alt: String, val url: String) : MarkdownBlock()
     @androidx.compose.runtime.Immutable
     data class YouTubeVideo(
@@ -2587,7 +2588,7 @@ private val INLINE_MARKDOWN_PATTERN: Pattern = Pattern.compile(
 
 object MarkdownTextCache {
     /** Room for formatted text, in estimated bytes: thousands of normal paragraphs, few giant ones. */
-    private const val MAX_BYTES = 8 * 1024 * 1024
+    private const val MAX_BYTES = 12 * 1024 * 1024
 
     /** The exact text and style flags (not a hash: two texts whose hashes collide never share a result). */
     private data class Key(val text: String, val isDark: Boolean, val isStrikethrough: Boolean)
@@ -2665,10 +2666,9 @@ fun FormattedInlineText(
     val isDark = isAppInDarkTheme()
     val density = LocalDensity.current
     val fileLinkHandler = LocalFileLinkHandler.current
-    val resolvedStyle = if (style.fontFamily == null) {
-        style.copy(fontFamily = LocalTextStyle.current.fontFamily)
-    } else {
-        style
+    val localFontFamily = LocalTextStyle.current.fontFamily
+    val resolvedStyle = remember(style, localFontFamily) {
+        if (style.fontFamily == null) style.copy(fontFamily = localFontFamily) else style
     }
     val feedText = if (feedPart >= 0L) rememberFeedText(feedPart, feedJoin) else null
 
@@ -2680,7 +2680,7 @@ fun FormattedInlineText(
         text = result.annotatedString,
         inlineContent = result.inlineContent,
         style = resolvedStyle,
-        onTextLayout = { feedText?.onTextLayout?.invoke(it) },
+        onTextLayout = feedText?.onTextLayout,
         modifier = if (feedText != null) modifier.then(feedText.modifier) else modifier
     )
 }

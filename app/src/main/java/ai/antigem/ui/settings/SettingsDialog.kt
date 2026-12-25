@@ -1502,14 +1502,14 @@ private fun MainSettingsMenu(
                     dshOn -> L.common.deepseekHarness
                     else -> L.common.antigravity
                 }),
-                if (agyOn) row(SettingsSection.ANTIGRAVITY, R.drawable.sicon_rocket, GeminiBlue,
+                if (agyOn) row(SettingsSection.ANTIGRAVITY, R.drawable.sicon_agent_agy, GeminiBlue,
                     if (activeMcp > 0) "$activeMcp MCP" else null) else null,
-                if (claude != null && claudeOn) row(SettingsSection.CLAUDE, R.drawable.sicon_sparkles, ClaudeAccent, claudeValue, claudeColor) else null,
-                if (openCode != null && openCodeOn) row(SettingsSection.OPENCODE, R.drawable.sicon_code, ai.antigem.ui.components.OpenCodeAccent, openCodeState?.label,
+                if (claude != null && claudeOn) row(SettingsSection.CLAUDE, R.drawable.sicon_agent_claude, ClaudeAccent, claudeValue, claudeColor) else null,
+                if (openCode != null && openCodeOn) row(SettingsSection.OPENCODE, R.drawable.sicon_agent_opencode, ai.antigem.ui.components.OpenCodeAccent, openCodeState?.label,
                     if (openCodeState == ai.antigem.data.agent.opencode.OpenCodeState.READY) QuotaGreen else c.warning) else null,
-                if (codex != null && codexOn) row(SettingsSection.CODEX, R.drawable.sicon_terminal, ai.antigem.ui.components.CodexAccent, codexState?.label,
+                if (codex != null && codexOn) row(SettingsSection.CODEX, R.drawable.sicon_agent_codex, ai.antigem.ui.components.CodexAccent, codexState?.label,
                     if (codexState == ai.antigem.data.agent.codex.CodexState.READY) QuotaGreen else c.warning) else null,
-                if (dsh != null && dshOn) row(SettingsSection.DSH, R.drawable.sicon_terminal, ai.antigem.ui.components.DshAccent, dshState?.label,
+                if (dsh != null && dshOn) row(SettingsSection.DSH, R.drawable.sicon_agent_dsh, ai.antigem.ui.components.DshAccent, dshState?.label,
                     if (dshState == ai.antigem.data.agent.dsh.DshState.READY) QuotaGreen else c.warning) else null,
                 if (localOn) row(SettingsSection.LOCAL, R.drawable.sicon_cpu, ai.antigem.ui.components.LocalAccent) else null,
                 row(SettingsSection.TEAMS, R.drawable.sicon_groups, c.accentIndigo),
@@ -6803,7 +6803,7 @@ private fun ProjectsBackupRestoreDialog(
                                 inspectArchive(it.trim())
                             },
                             label = { Text(L.settings.dialog.projectsArchiveFilePath) },
-                            placeholder = { Text("/sdcard/Download/Antigem/backups/projects_backup_....zip") },
+                            placeholder = { Text("/sdcard/Download/Kernex/backups/projects_backup_....zip") },
                             singleLine = true,
                             trailingIcon = {
                                 IconButton(onClick = { filePickerLauncher.launch("*/*") }) {

@@ -99,11 +99,11 @@ internal fun iconForSection(section: SettingsSection): Int = when (topDashboardT
     SettingsSection.SERVERS -> R.drawable.sicon_server
     SettingsSection.CONNECT_PC -> R.drawable.sicon_computer
     SettingsSection.AGENTS -> R.drawable.sicon_robot
-    SettingsSection.ANTIGRAVITY -> R.drawable.sicon_rocket
-    SettingsSection.CLAUDE -> R.drawable.sicon_sparkles
-    SettingsSection.OPENCODE -> R.drawable.sicon_code
-    SettingsSection.CODEX -> R.drawable.sicon_terminal
-    SettingsSection.DSH -> R.drawable.sicon_terminal
+    SettingsSection.ANTIGRAVITY -> R.drawable.sicon_agent_agy
+    SettingsSection.CLAUDE -> R.drawable.sicon_agent_claude
+    SettingsSection.OPENCODE -> R.drawable.sicon_agent_opencode
+    SettingsSection.CODEX -> R.drawable.sicon_agent_codex
+    SettingsSection.DSH -> R.drawable.sicon_agent_dsh
     SettingsSection.LOCAL -> R.drawable.sicon_cpu
     SettingsSection.TEAMS -> R.drawable.sicon_groups
     SettingsSection.JARVIS -> R.drawable.sicon_voice_over

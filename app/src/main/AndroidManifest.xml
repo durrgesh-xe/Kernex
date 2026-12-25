@@ -382,7 +382,13 @@
         <service
             android:name="ai.antigem.data.voice.AgyVoiceCallService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|mediaProjection" />
+
+        <activity
+            android:name="ai.antigem.ui.voice.VoiceScreenShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.AntiGem.FloatingTranslucent" />
 
         <!-- Network Interceptor: a VPN only for the apps the user picks; their traffic goes to the netcap engine -->
         <service
@@ -732,7 +738,7 @@
         <activity
             android:name="ai.antigem.ui.settings.ManageSpaceActivity"
             android:exported="true"
-            android:label="AntiGem Space Manager"
+            android:label="Kernex Space Manager"
             android:theme="@style/Theme.Gemini">
             <intent-filter>
                 <action android:name="android.intent.action.MANAGE_SPACE" />

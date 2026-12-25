@@ -133,14 +133,14 @@ val CenteredAbovePinnedLast: Arrangement.Vertical = object : Arrangement.Vertica
     }
 }
 
-/** The letters on an agent's badge; On-device has a phone instead (no brand name to shorten). */
-private fun AgentKind.badgeLetters(): String? = when (this) {
-    AgentKind.AGY -> "AGY"
-    AgentKind.CLAUDE -> "CC"
-    AgentKind.OPENCODE -> "OC"
-    AgentKind.CODEX -> "CX"
-    AgentKind.LOCAL -> null
-    AgentKind.DSH -> "DS"
+/** Vector icon on an agent's badge; On-device keeps the smartphone icon. */
+private fun AgentKind.badgeIcon(): Int = when (this) {
+    AgentKind.AGY -> R.drawable.sicon_agent_agy
+    AgentKind.CLAUDE -> R.drawable.sicon_agent_claude
+    AgentKind.OPENCODE -> R.drawable.sicon_agent_opencode
+    AgentKind.CODEX -> R.drawable.sicon_agent_codex
+    AgentKind.LOCAL -> R.drawable.sicon_smartphone
+    AgentKind.DSH -> R.drawable.sicon_agent_dsh
 }
 
 @Composable
@@ -180,13 +180,13 @@ private fun AgentBadge(
                         .clip(CircleShape)
                         .background(if (isSelected) accent else accent.copy(alpha = 0.14f))
                 ) {
-                    val letters = agent.badgeLetters()
                     val tint = if (isSelected) Color.White else accent
-                    if (letters != null) {
-                        Text(text = letters, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = tint, maxLines = 1)
-                    } else {
-                        Icon(painter = painterResource(R.drawable.sicon_smartphone), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-                    }
+                    Icon(
+                        painter = painterResource(agent.badgeIcon()),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
                 statusColor?.let { dot ->
                     // the dot sits on the circle's edge, cut out of it by a ring of the page's color

@@ -2906,11 +2906,18 @@ fun ChatScreen(
                         val feedIndex = remember { FeedIndex() }
                         val feedIsDark = ai.antigem.theme.isAppInDarkTheme()
                         val feedLinkHandler = ai.antigem.ui.components.LocalFileLinkHandler.current
+                        val latestFeedItems by rememberUpdatedState(feedItems)
+                        // Prewarm markdown & code spans asynchronously for faster scroll
+                        LaunchedEffect(currentConv?.id, messages.size, feedIsDark) {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                ChatFeedCache.prewarm(messages, windowSize = 32, isDark = feedIsDark)
+                            }
+                        }
                         val feedSelection = rememberFeedSelectionState(
-                            indexOf = { key -> feedIndex.indexOf(feedItems, key) },
-                            keyAt = { i -> feedItems.getOrNull(i)?.key },
+                            indexOf = { key -> feedIndex.indexOf(latestFeedItems, key) },
+                            keyAt = { i -> latestFeedItems.getOrNull(i)?.key },
                             itemText = { key ->
-                                feedItems.getOrNull(feedIndex.indexOf(feedItems, key))?.let { item ->
+                                latestFeedItems.getOrNull(feedIndex.indexOf(latestFeedItems, key))?.let { item ->
                                     // as shown: Markdown inline text turned into the text on screen
                                     feedItemPlainText(item) { md ->
                                         ai.antigem.ui.components.MarkdownTextCache
@@ -2918,11 +2925,21 @@ fun ChatScreen(
                                     }
                                 }
                             },
-                            replyOf = { key -> feedReplyBounds(feedItems, feedIndex.indexOf(feedItems, key), key) }
+                            replyOf = { key -> feedReplyBounds(latestFeedItems, feedIndex.indexOf(latestFeedItems, key), key) }
                         )
                         // a selection whose first or last item left the chat ends (does nothing while none exists)
                         SideEffect { feedSelection.validate() }
                         LaunchedEffect(currentConv?.id) { feedSelection.clear() }
+
+                        // Stabilized row callbacks to avoid lambda reallocations on every scroll frame
+                        val onViewRawPayloadCb = remember { { payloadJson: String -> showRawPayloadDialog = payloadJson } }
+                        val onShowArtifactsCb = remember { { showArtifactsDrawer = true } }
+                        val onRetryMessageCb = remember(viewModel) {
+                            { targetMsg: ai.antigem.domain.model.ChatMessage ->
+                                viewModel.retryMessage(targetMsg.id)
+                                userSentMessageTrigger++
+                            }
+                        }
 
                         CompositionLocalProvider(
                             androidx.compose.ui.platform.LocalDensity provides customDensity,
@@ -3009,9 +3026,7 @@ fun ChatScreen(
                                                             }
                                                         }
                                                     },
-                                                    onViewRawPayload = { payloadJson ->
-                                                        showRawPayloadDialog = payloadJson
-                                                    },
+                                                    onViewRawPayload = onViewRawPayloadCb,
                                                     checkpoint = messageCheckpoints[feedItem.message.id],
                                                     onRestoreCheckpoint = { msg ->
                                                         messageCheckpoints[msg.id]?.let { restoreSheetFor = msg to it }
@@ -3038,32 +3053,68 @@ fun ChatScreen(
                                                     .fillMaxWidth()
                                                     .padding(horizontal = 16.dp, vertical = 2.dp)
                                             ) {
-                                                val isTool = feedItem.block is MarkdownBlock.AgentTool
+                                                val block = feedItem.block
+                                                val isTool = block is MarkdownBlock.AgentTool
+                                                val isInteractive = block is MarkdownBlock.InteractiveUi || block is MarkdownBlock.Stem || block is MarkdownBlock.Mermaid
                                                 val errDismissKey = errorItemDismissKeys[feedItem.key]
-                                                val blockView: @Composable () -> Unit = {
-                                                    MarkdownBlockView(
-                                                        block = feedItem.block,
-                                                        onApproveTool = if (isTool) { { toolCall -> viewModel.approveAndExecuteTerminalTool(toolCall, feedItem.messageId) } } else null,
-                                                        onRejectTool = if (isTool) { { toolCall -> if (toolCall.toolType == ToolType.ASK_CHOICE) viewModel.cancelUserChoices(toolCall, feedItem.messageId) else viewModel.rejectTerminalTool(toolCall, feedItem.messageId) } } else null,
-                                                        onTerminateTool = if (isTool) { { toolCall -> viewModel.terminateRunningTerminalTool(toolCall, feedItem.messageId) } } else null,
-                                                        onSubmitChoices = if (isTool) { { toolCall, responses, summaryPayload -> viewModel.submitUserChoices(toolCall, feedItem.messageId, responses, summaryPayload) } } else null,
-                                                        onSkipChoices = if (isTool) { { toolCall, responses -> viewModel.skipUserChoices(toolCall, feedItem.messageId, responses) } } else null
-                                                    )
-                                                }
-                                                // The chat's text selection (feedselect): text, code and details blocks flow
-                                                // together across blocks and messages; a tool card is an island of its own (a
-                                                // selection in the reply skips it, one started in it stays in it); thinking,
-                                                // media and the rest take no part.
-                                                val island = feedItem.block is MarkdownBlock.AgentTool
-                                                CompositionLocalProvider(
-                                                    ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key,
-                                                    LocalFeedItem provides if (island || feedItem.block.isFeedText) feedItem.key else null,
-                                                    LocalFeedIsland provides if (island) feedItem.key else null,
-                                                    ai.antigem.ui.components.LocalOnDismissAgentError provides if (errDismissKey != null) {
+                                                if (isTool) {
+                                                    val msgId = feedItem.messageId
+                                                    val onApprove = remember(viewModel, msgId) { { toolCall: ai.antigem.domain.model.ToolCall -> viewModel.approveAndExecuteTerminalTool(toolCall, msgId) } }
+                                                    val onReject = remember(viewModel, msgId) {
+                                                        { toolCall: ai.antigem.domain.model.ToolCall ->
+                                                            if (toolCall.toolType == ToolType.ASK_CHOICE) viewModel.cancelUserChoices(toolCall, msgId)
+                                                            else viewModel.rejectTerminalTool(toolCall, msgId)
+                                                        }
+                                                    }
+                                                    val onTerminate = remember(viewModel, msgId) { { toolCall: ai.antigem.domain.model.ToolCall -> viewModel.terminateRunningTerminalTool(toolCall, msgId) } }
+                                                    val onSubmitChoices = remember(viewModel, msgId) {
+                                                        { toolCall: ai.antigem.domain.model.ToolCall, responses: List<ai.antigem.data.remote.dto.AskQuestionResponseItemDto>, summaryPayload: String ->
+                                                            viewModel.submitUserChoices(toolCall, msgId, responses, summaryPayload)
+                                                        }
+                                                    }
+                                                    val onSkipChoices = remember(viewModel, msgId) {
+                                                        { toolCall: ai.antigem.domain.model.ToolCall, responses: List<ai.antigem.data.remote.dto.AskQuestionResponseItemDto> ->
+                                                            viewModel.skipUserChoices(toolCall, msgId, responses)
+                                                        }
+                                                    }
+                                                    CompositionLocalProvider(
+                                                        LocalFeedItem provides feedItem.key,
+                                                        LocalFeedIsland provides feedItem.key
+                                                    ) {
+                                                        MarkdownBlockView(
+                                                            block = block,
+                                                            onApproveTool = onApprove,
+                                                            onRejectTool = onReject,
+                                                            onTerminateTool = onTerminate,
+                                                            onSubmitChoices = onSubmitChoices,
+                                                            onSkipChoices = onSkipChoices
+                                                        )
+                                                    }
+                                                } else if (isInteractive) {
+                                                    CompositionLocalProvider(
+                                                        ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key,
+                                                        LocalFeedItem provides if (block.isFeedText) feedItem.key else null
+                                                    ) {
+                                                        MarkdownBlockView(block = block)
+                                                    }
+                                                } else if (errDismissKey != null) {
+                                                    val onDismissErr = remember(context, convKey, errDismissKey) {
                                                         { ai.antigem.data.agent.DismissedErrorStore.dismiss(context, convKey, errDismissKey) }
-                                                    } else null
-                                                ) {
-                                                    blockView()
+                                                    }
+                                                    CompositionLocalProvider(
+                                                        LocalFeedItem provides if (block.isFeedText) feedItem.key else null,
+                                                        ai.antigem.ui.components.LocalOnDismissAgentError provides onDismissErr
+                                                    ) {
+                                                        MarkdownBlockView(block = block)
+                                                    }
+                                                } else if (block.isFeedText) {
+                                                    CompositionLocalProvider(
+                                                        LocalFeedItem provides feedItem.key
+                                                    ) {
+                                                        MarkdownBlockView(block = block)
+                                                    }
+                                                } else {
+                                                    MarkdownBlockView(block = block)
                                                 }
                                             }
                                         }
@@ -3083,14 +3134,9 @@ fun ChatScreen(
                                                 modifier = Modifier.animateItem(fadeInSpec = tween(220), placementSpec = null, fadeOutSpec = null),
                                                 isDevModeEnabled = isDevModeEnabled,
                                                 canRetry = !isReadOnlyChat,
-                                                onRetry = { targetMsg ->
-                                                    viewModel.retryMessage(targetMsg.id)
-                                                    userSentMessageTrigger++
-                                                },
-                                                onViewRawPayload = { payloadJson ->
-                                                    showRawPayloadDialog = payloadJson
-                                                },
-                                                onShowArtifacts = { showArtifactsDrawer = true },
+                                                onRetry = onRetryMessageCb,
+                                                onViewRawPayload = onViewRawPayloadCb,
+                                                onShowArtifacts = onShowArtifactsCb,
                                                 artifactsCount = artifacts.size
                                             )
                                         }

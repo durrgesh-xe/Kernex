@@ -106,6 +106,8 @@ object AgyVoiceCall {
         val problem: Problem = Problem.NONE,
         val lines: List<Line> = emptyList(),
         val minimized: Boolean = false,
+        /** True while live screen sharing (MediaProjection) is active for this call. */
+        val screenSharing: Boolean = false,
         /** What happened in the call, newest last ("mm:ss  text"): to see why the voice did or did not answer. */
         val log: List<String> = emptyList()
     ) {
@@ -246,6 +248,7 @@ object AgyVoiceCall {
 
     /** Hangs up (or closes the screen of a failed call). */
     fun end() {
+        AgyVoiceScreenShare.stop()
         val s = session
         if (s == null) {
             _state.value = State()
@@ -324,6 +327,25 @@ object AgyVoiceCall {
     }
 
     fun setMinimized(minimized: Boolean) = _state.update { it.copy(minimized = minimized) }
+
+    fun currentPlanModel(): Int = session?.planModel ?: 0
+
+    internal fun setScreenSharingState(on: Boolean) {
+        _state.update { if (it.active) it.copy(screenSharing = on) else it }
+    }
+
+    internal fun noteScreenShareEvent(text: String) {
+        val s = session ?: return
+        note(s, text)
+    }
+
+    fun toggleScreenShare(context: Context) {
+        if (AgyVoiceScreenShare.active.value) {
+            AgyVoiceScreenShare.stop()
+        } else {
+            AgyVoiceScreenShare.requestStart(context)
+        }
+    }
 
     /** The call's chat is known now (a call from the Voice call tile or shortcut starts before it is picked). */
     fun retitle(title: String) {
@@ -594,6 +616,9 @@ object AgyVoiceCall {
 
     private fun onUserSpeech(us: VoiceServerMessage.UserSpeech) {
         val text = us.text.trim()
+        if (!us.interim && text.isNotBlank() && AgyVoiceScreenShare.active.value) {
+            AgyVoiceScreenShare.onUserUtteranceFinished(text)
+        }
         _state.update { st ->
             val idx = if (us.seq > 0) st.lines.indexOfLast { it.role == Role.USER && it.seq == us.seq }
             else st.lines.indexOfLast { it.role == Role.USER && it.interim }
@@ -629,6 +654,7 @@ object AgyVoiceCall {
 
     private fun fail(s: Session, message: String, problem: Problem = Problem.NONE) {
         if (session !== s) return
+        AgyVoiceScreenShare.stop()
         note(s, L.voice.agyVoiceCall.callFailedMessage(message))
         val st = _state.value
         val now = SystemClock.elapsedRealtime()
@@ -667,6 +693,7 @@ object AgyVoiceCall {
     }
 
     private fun teardown(s: Session) {
+        AgyVoiceScreenShare.stop()
         s.endRequested = true
         s.job?.cancel()
         runCatching { s.ws?.cancel() }

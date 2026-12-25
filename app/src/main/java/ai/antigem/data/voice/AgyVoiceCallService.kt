@@ -43,15 +43,25 @@ class AgyVoiceCallService : Service() {
         // call already ended or failed meanwhile (Android ends the app otherwise). It stops itself below once the
         // call is over; nothing else may stop it before this ran.
         ensureChannel()
+        val withProjection = intent?.action == ACTION_UPGRADE_PROJECTION || AgyVoiceScreenShare.active.value
         val started = runCatching {
             val n = notification(AgyVoiceCall.state.value)
-            if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(NOTIF_ID, n)
+            if (Build.VERSION.SDK_INT >= 30) {
+                val fgType = if (withProjection) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                }
+                startForeground(NOTIF_ID, n, fgType)
+            } else {
+                startForeground(NOTIF_ID, n)
+            }
         }
         if (started.isFailure) android.util.Log.w("AgyVoiceCall", "call service could not go foreground: ${started.exceptionOrNull()}")
         when (intent?.action) {
             ACTION_MUTE -> AgyVoiceCall.toggleMute()
             ACTION_END -> AgyVoiceCall.end()
+            ACTION_SEND_SCREEN -> AgyVoiceScreenShare.captureAndSend(forceIfUnchanged = true)
         }
         lastStartId = startId
         if (started.isFailure) {
@@ -66,7 +76,7 @@ class AgyVoiceCallService : Service() {
         job?.cancel()
         job = scope.launch {
             AgyVoiceCall.state
-                .map { Triple(it.phase, it.muted, it.agentSpeaking) to it }
+                .map { Triple(it.phase, it.muted, it.agentSpeaking to it.screenSharing) to it }
                 .distinctUntilChanged { a, b -> a.first == b.first }
                 .collect { (_, st) ->
                     if (!st.active || st.phase == AgyVoiceCall.Phase.FAILED) {
@@ -122,6 +132,9 @@ class AgyVoiceCallService : Service() {
             b.setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - st.connectedAt))
         } else b.setShowWhen(false)
         b.addAction(0, if (st.muted) L.common.unmute else L.common.mute, action(ACTION_MUTE, 1))
+        if (st.screenSharing) {
+            b.addAction(0, "Send screen", action(ACTION_SEND_SCREEN, 3))
+        }
         b.addAction(0, L.voice.agyVoiceCallService.end, action(ACTION_END, 2))
         return b.build()
     }
@@ -139,6 +152,9 @@ class AgyVoiceCallService : Service() {
         private const val NOTIF_ID = 7731
         const val ACTION_MUTE = "ai.antigem.agyvoice.MUTE"
         const val ACTION_END = "ai.antigem.agyvoice.END"
+        const val ACTION_UPGRADE_PROJECTION = "ai.antigem.agyvoice.UPGRADE_PROJECTION"
+        const val ACTION_DOWNGRADE_PROJECTION = "ai.antigem.agyvoice.DOWNGRADE_PROJECTION"
+        const val ACTION_SEND_SCREEN = "ai.antigem.agyvoice.SEND_SCREEN"
 
         /**
          * Starts the call service (needs the microphone permission: a microphone foreground service cannot start

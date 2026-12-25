@@ -195,11 +195,11 @@ private fun kindIcon(kind: Troubleshoot.Kind): Int = when (kind) {
     Troubleshoot.Kind.SETUP -> R.drawable.sicon_smartphone
     Troubleshoot.Kind.NETWORK -> R.drawable.sicon_wifi
     Troubleshoot.Kind.BRIDGE -> R.drawable.sicon_server
-    Troubleshoot.Kind.AGY -> R.drawable.sicon_rocket
-    Troubleshoot.Kind.CLAUDE -> R.drawable.sicon_sparkles
-    Troubleshoot.Kind.OPENCODE -> R.drawable.sicon_code
-    Troubleshoot.Kind.CODEX -> R.drawable.sicon_terminal
-    Troubleshoot.Kind.DSH -> R.drawable.sicon_terminal
+    Troubleshoot.Kind.AGY -> R.drawable.sicon_agent_agy
+    Troubleshoot.Kind.CLAUDE -> R.drawable.sicon_agent_claude
+    Troubleshoot.Kind.OPENCODE -> R.drawable.sicon_agent_opencode
+    Troubleshoot.Kind.CODEX -> R.drawable.sicon_agent_codex
+    Troubleshoot.Kind.DSH -> R.drawable.sicon_agent_dsh
     Troubleshoot.Kind.INTERNET -> R.drawable.sicon_globe
     Troubleshoot.Kind.PROCESSES -> R.drawable.sicon_cpu
 }

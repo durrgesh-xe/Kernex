@@ -120,11 +120,11 @@ private fun topIcon(section: SettingsSection): Pair<Int, Color> {
         SettingsSection.FILE_PICKER -> R.drawable.sicon_folder_shared to c.warning
         SettingsSection.SERVERS -> R.drawable.sicon_server to c.info
         SettingsSection.AGENTS -> R.drawable.sicon_robot to MaterialTheme.colorScheme.primary
-        SettingsSection.ANTIGRAVITY -> R.drawable.sicon_rocket to ai.antigem.theme.GeminiBlue
-        SettingsSection.CLAUDE -> R.drawable.sicon_sparkles to ai.antigem.ui.components.ClaudeAccent
-        SettingsSection.OPENCODE -> R.drawable.sicon_code to ai.antigem.ui.components.OpenCodeAccent
-        SettingsSection.CODEX -> R.drawable.sicon_terminal to ai.antigem.ui.components.CodexAccent
-        SettingsSection.DSH -> R.drawable.sicon_terminal to ai.antigem.ui.components.DshAccent
+        SettingsSection.ANTIGRAVITY -> R.drawable.sicon_agent_agy to ai.antigem.theme.GeminiBlue
+        SettingsSection.CLAUDE -> R.drawable.sicon_agent_claude to ai.antigem.ui.components.ClaudeAccent
+        SettingsSection.OPENCODE -> R.drawable.sicon_agent_opencode to ai.antigem.ui.components.OpenCodeAccent
+        SettingsSection.CODEX -> R.drawable.sicon_agent_codex to ai.antigem.ui.components.CodexAccent
+        SettingsSection.DSH -> R.drawable.sicon_agent_dsh to ai.antigem.ui.components.DshAccent
         SettingsSection.LOCAL -> R.drawable.sicon_cpu to ai.antigem.ui.components.LocalAccent
         SettingsSection.TEAMS -> R.drawable.sicon_groups to c.accentIndigo
         SettingsSection.JARVIS -> R.drawable.sicon_voice_over to c.accentTeal
