@@ -2934,10 +2934,11 @@ fun ChatScreen(
                         // Stabilized row callbacks to avoid lambda reallocations on every scroll frame
                         val onViewRawPayloadCb = remember { { payloadJson: String -> showRawPayloadDialog = payloadJson } }
                         val onShowArtifactsCb = remember { { showArtifactsDrawer = true } }
-                        val onRetryMessageCb = remember(viewModel) {
-                            { targetMsg: ai.antigem.domain.model.ChatMessage ->
+                        val onRetryMessageCb: (ai.antigem.domain.model.ChatMessage) -> Unit = remember(viewModel) {
+                            { targetMsg ->
                                 viewModel.retryMessage(targetMsg.id)
                                 userSentMessageTrigger++
+                                Unit
                             }
                         }
 
