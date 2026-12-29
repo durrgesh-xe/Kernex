@@ -184,7 +184,7 @@ class AgyBridgeService(
     private val _hubStatus = MutableStateFlow(AgyHubStatus())
     val hubStatus: StateFlow<AgyHubStatus> = _hubStatus.asStateFlow()
 
-    private val _loginUrlEvents = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 5)
+    private val _loginUrlEvents = MutableSharedFlow<String>(replay = 0, extraBufferCapacity = 5)
     val loginUrlEvents: SharedFlow<String> = _loginUrlEvents.asSharedFlow()
 
     private val _agyAccountEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)

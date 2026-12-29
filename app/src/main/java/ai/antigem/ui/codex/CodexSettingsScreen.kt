@@ -296,6 +296,35 @@ fun CodexSettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { backend.cancelLogin() }) { Text(L.common.cancel) }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        l.code?.let { codeStr ->
+                            OutlinedButton(
+                                onClick = {
+                                    if (ai.antigem.data.security.SecretClipboard.copy(context, "Codex code", codeStr)) {
+                                        android.widget.Toast.makeText(context, "Code copied", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(painterResource(ai.antigem.R.drawable.sicon_copy), null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Copy code", fontSize = 12.sp)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (ai.antigem.data.clipboard.SafeClipboard.copy(context, "Codex sign-in link", l.url)) {
+                                    android.widget.Toast.makeText(context, "Sign-in link copied", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(painterResource(ai.antigem.R.drawable.sicon_copy), null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copy link", fontSize = 12.sp)
+                        }
+                    }
                     Text(l.url, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
                 }

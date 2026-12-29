@@ -35,8 +35,8 @@ object AgyOkHttpClient {
                 if (hubIsTls) listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1)
                 else listOf(okhttp3.Protocol.H2_PRIOR_KNOWLEDGE)
             )
-            // keeps the long gRPC streams alive across NATs, proxies and mobile networks
-            .pingInterval(if (hubIsRemote) 25 else 0, TimeUnit.SECONDS)
+            // keeps the long gRPC streams alive across NATs, proxies, localhost sockets and mobile networks
+            .pingInterval(if (hubIsRemote) 25 else 20, TimeUnit.SECONDS)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS) // Indefinite read timeout for streaming
             .writeTimeout(30, TimeUnit.SECONDS)

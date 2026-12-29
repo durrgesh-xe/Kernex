@@ -766,7 +766,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val wait = MemoryWait(chatId).also { it.queue += send }
         memoryWait = wait
         wait.job = viewModelScope.launch {
-            val memory = kotlinx.coroutines.withTimeoutOrNull(ai.antigem.data.memory.AgentMemory.waitMs() + 500) {
+            val memory = kotlinx.coroutines.withTimeoutOrNull(ai.antigem.data.memory.AgentMemory.waitMs() + 150) {
                 ai.antigem.data.memory.AgentMemory.contextFor(conv.agent, conv.workspaceUri, content)
             }
             finishMemoryWait(wait, memory)

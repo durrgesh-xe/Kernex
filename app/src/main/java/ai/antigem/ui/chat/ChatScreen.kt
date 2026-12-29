@@ -141,6 +141,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1098,12 +1099,18 @@ fun ChatScreen(
             CodeBlockExpansionCache.setChat(newKey)
         }
     }
-    // Keep the open chat's draft in step with the input, after each frame rather than inside the key press
+    // Keep the open chat's draft in step with the input, debounced so keystrokes never block UI frames
     LaunchedEffect(inputState) {
-        snapshotFlow { activeConversationKey to TextFieldValue(inputState.text.toString(), inputState.selection) }
-            .collect { (key, value) ->
-                viewModel.setDraft(key, value)
-                if (value.text.isNotEmpty()) viewModel.onUserStartedTyping()
+        var notifiedTypingKey: String? = null
+        snapshotFlow { activeConversationKey to inputState.text.toString() }
+            .distinctUntilChanged()
+            .collectLatest { (key, text) ->
+                if (text.isNotEmpty() && notifiedTypingKey != key) {
+                    notifiedTypingKey = key
+                    viewModel.onUserStartedTyping()
+                }
+                delay(280)
+                viewModel.setDraft(key, TextFieldValue(text, inputState.selection))
             }
     }
     // Run panel → "Send to chat": a run's command and output land in the message box (added after any draft), not sent
@@ -1560,13 +1567,6 @@ fun ChatScreen(
 
     val isDarkTheme = ai.antigem.theme.isAppInDarkTheme()
 
-    // Background prewarm to ensure zero UI-thread lag during scroll (recent window of 12 messages)
-    LaunchedEffect(messages.size, isDarkTheme) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            ChatFeedCache.prewarm(messages, windowSize = 12, isDark = isDarkTheme)
-        }
-    }
-
 
     // Scroll to bottom when user explicitly sends a message (instant), and once more when the rows hold the prompt
     // just sent (they are built off the main thread, so it may come a frame later); given up after a few seconds
@@ -2004,6 +2004,7 @@ fun ChatScreen(
         if (pendingLoginUrl != null) {
             val targetUrl = pendingLoginUrl!!
             val remoteSignIn = AuthPreferences.currentRemoteMode
+            var showManualPaste by remember(targetUrl) { mutableStateOf(remoteSignIn) }
             var pastedCallback by remember(targetUrl) { mutableStateOf("") }
             var callbackStatus by remember(targetUrl) { mutableStateOf<String?>(null) }
             var callbackBusy by remember(targetUrl) { mutableStateOf(false) }
@@ -2017,20 +2018,25 @@ fun ChatScreen(
                     )
                 },
                 text = {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = L.chat.screen.antigravityRequiresGoogleAuthentication,
                             fontSize = 13.5.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        if (!remoteSignIn) {
+                        if (!showManualPaste) {
                             Text(
                                 text = L.chat.screen.doYouWantToOpenYour,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            TextButton(
+                                onClick = { showManualPaste = true },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text("Browser didn't return? Paste redirect link", fontSize = 12.5.sp)
+                            }
                         } else {
                             Text(
                                 text = L.chat.screen.n1OpenTheBrowserAndSign,
@@ -2038,7 +2044,6 @@ fun ChatScreen(
                                 lineHeight = 18.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Spacer(modifier = Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = pastedCallback,
                                 onValueChange = { pastedCallback = it; callbackStatus = null },
@@ -2047,7 +2052,6 @@ fun ChatScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             callbackStatus?.let {
-                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = it,
                                     fontSize = 12.sp,
@@ -2055,11 +2059,23 @@ fun ChatScreen(
                                 )
                             }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                if (ai.antigem.data.clipboard.SafeClipboard.copy(context, "Sign-in link", targetUrl)) {
+                                    android.widget.Toast.makeText(context, "Sign-in link copied", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(painterResource(R.drawable.sicon_copy), null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Copy sign-in link", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 },
                 confirmButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (remoteSignIn) {
+                        if (showManualPaste) {
                             Button(
                                 onClick = {
                                     callbackBusy = true
@@ -2090,9 +2106,10 @@ fun ChatScreen(
                                     context.startActivity(intent)
                                 } catch (e: Exception) {
                                     android.util.Log.e("ChatScreen", "Failed to open browser: ${e.message}")
+                                    if (ai.antigem.data.clipboard.SafeClipboard.copy(context, "Sign-in link", targetUrl)) {
+                                        android.widget.Toast.makeText(context, "Could not open browser; link copied instead", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
                                 }
-                                // a remote sign-in stays open for the paste step
-                                if (!remoteSignIn) viewModel.clearPendingLoginUrl()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
                         ) {

@@ -495,6 +495,7 @@ class AgyChatBackend(
         _isAuthBusy.value = true
         agyBridgeService.updateAuthChecking(true)
         loginPollJob?.cancel()
+        _pendingLoginUrl.value = null
         loginPollJob = backendScope.launch {
                 val startTime = System.currentTimeMillis()
                 // a remote hub needs time for the user to paste the redirect address
@@ -536,6 +537,7 @@ class AgyChatBackend(
         _isAuthBusy.value = true
         agyBridgeService.updateAuthChecking(true)
         loginPollJob?.cancel()
+        _pendingLoginUrl.value = null
 
         backendScope.launch {
             val hubUrl = AuthPreferences.currentHubUrl
@@ -1490,6 +1492,7 @@ class AgyChatBackend(
 
                         val watchdogJob = launch {
                             var mismatchSinceMs = 0L
+                            var optimisticWaitingSinceMs = 0L
                             while (isActive && collectJob.isActive && activeStreamConversationId == conversationId) {
                                 delay(1_000L)
                                 val now = android.os.SystemClock.elapsedRealtime()
@@ -1498,6 +1501,18 @@ class AgyChatBackend(
                                 val summaryConv = _conversations.value.find { it.id == conversationId }
                                 val summaryIdle = summaryConv != null && !summaryConv.isRunning
                                 val silentMs = now - lastFrameAtMs.get()
+                                if (optimisticActive && silentMs >= 4_000L) {
+                                    if (optimisticWaitingSinceMs == 0L) optimisticWaitingSinceMs = now
+                                    if (now - optimisticWaitingSinceMs >= 4_000L && now - lastRehydrateAtMs >= 8_000L) {
+                                        Log.w("CHAT_OPEN_DEBUG", "🔄 [ChatViewModel Stream Watchdog] Optimistic send awaiting frames for ${now - optimisticWaitingSinceMs}ms (silent=${silentMs}ms, convId=$conversationId); rehydrating")
+                                        lastRehydrateAtMs = now
+                                        rehydrateRequested = true
+                                        collectJob.cancel()
+                                        break
+                                    }
+                                } else {
+                                    optimisticWaitingSinceMs = 0L
+                                }
                                 if (streamRunning && !optimisticActive && summaryIdle && silentMs >= 5_000L) {
                                     if (mismatchSinceMs == 0L) mismatchSinceMs = now
                                     if (now - mismatchSinceMs >= 4_000L && now - lastRehydrateAtMs >= 10_000L) {
@@ -2414,12 +2429,16 @@ class AgyChatBackend(
                     knownDaemonCascadeIds.add(conv.id)
                     if (workspaceUri.isNotBlank()) {
                         val projName = ai.antigem.data.remote.HostFileUri.name(workspaceUri)
-                        agyHubClient.updateProjectSettings(
-                            projectId = "default-cli-project",
-                            projectName = projName,
-                            folderUris = listOf(workspaceUri),
-                            hubUrl = hubUrl
-                        )
+                        backendScope.launch(Dispatchers.IO) {
+                            runCatching {
+                                agyHubClient.updateProjectSettings(
+                                    projectId = "default-cli-project",
+                                    projectName = projName,
+                                    folderUris = listOf(workspaceUri),
+                                    hubUrl = hubUrl
+                                )
+                            }
+                        }
                     }
                     val updatedWithWs = conv.copy(workspaceUri = workspaceUri)
                     withContext(Dispatchers.Main) {

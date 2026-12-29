@@ -2676,15 +2676,16 @@ fun FormattedInlineText(
         MarkdownTextCache.getOrCompute(text, isStrikethrough, isDark, density, fileLinkHandler)
     }
 
-    val emptyTextLayout: (TextLayoutResult) -> Unit = remember { {} }
     Text(
         text = result.annotatedString,
         inlineContent = result.inlineContent,
         style = resolvedStyle,
-        onTextLayout = feedText?.onTextLayout ?: emptyTextLayout,
+        onTextLayout = feedText?.onTextLayout ?: EmptyTextLayout,
         modifier = if (feedText != null) modifier.then(feedText.modifier) else modifier
     )
 }
+
+private val EmptyTextLayout: (TextLayoutResult) -> Unit = {}
 
 private fun appendFormattedContent(
     builder: AnnotatedString.Builder,

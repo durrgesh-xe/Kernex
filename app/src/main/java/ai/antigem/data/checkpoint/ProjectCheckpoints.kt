@@ -155,7 +155,7 @@ object ProjectCheckpoints {
     private const val TAG = "ProjectCheckpoints"
 
     /** How long a message waits for its checkpoint before going to the agent anyway (the copy is then marked late). */
-    private const val TURN_DEADLINE_MS = 10_000L
+    private const val TURN_DEADLINE_MS = 1_200L
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; isLenient = true; coerceInputValues = true }
     private val jsonType = "application/json".toMediaType()

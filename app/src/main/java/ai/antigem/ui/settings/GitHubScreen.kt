@@ -239,10 +239,38 @@ private fun SignInFlowBody(state: GitHubManager.State, onCancelAdd: (() -> Unit)
             }
             Hint(L.settings.gitHub.n1TapTheButtonBelowThe)
             Button(onClick = {
-                ai.antigem.data.security.SecretClipboard.copy(context, "GitHub code", login.code)
+                if (ai.antigem.data.security.SecretClipboard.copy(context, "GitHub code", login.code)) {
+                    android.widget.Toast.makeText(context, "Code copied: ${login.code}", android.widget.Toast.LENGTH_SHORT).show()
+                }
                 openUrl(context, login.url)
             }, modifier = Modifier.fillMaxWidth()) {
                 Icon(painterResource(R.drawable.sicon_open_browser), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.copyCodeOpenGithub)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        if (ai.antigem.data.security.SecretClipboard.copy(context, "GitHub code", login.code)) {
+                            android.widget.Toast.makeText(context, "GitHub code copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(painterResource(R.drawable.sicon_copy), null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy code", fontSize = 12.5.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (SafeClipboard.copy(context, "GitHub sign-in link", login.url)) {
+                            android.widget.Toast.makeText(context, "Sign-in link copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(painterResource(R.drawable.sicon_copy), null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy link", fontSize = 12.5.sp)
+                }
             }
             Busy(L.settings.gitHub.waitingForYouToApproveIn) { GitHubManager.cancelLogin() }
         }

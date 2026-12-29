@@ -122,6 +122,19 @@ fun ClaudeLoginDialog(account: ClaudeAccountManager, onDismiss: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text(L.claude.login.openTheSignInPageAgain)
                     }
+                    OutlinedButton(
+                        onClick = {
+                            val targetUrl = if (useCode) l.manual_url else l.automatic_url
+                            if (ai.antigem.data.clipboard.SafeClipboard.copy(context, "Claude sign-in link", targetUrl)) {
+                                android.widget.Toast.makeText(context, "Sign-in link copied", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sicon_copy), null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Copy sign-in link")
+                    }
                     Spacer(Modifier.height(2.dp))
                     if (!useCode) {
                         TextButton(onClick = {

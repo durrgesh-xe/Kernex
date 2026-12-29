@@ -120,7 +120,7 @@ object AgentMemory {
     }
 
     /** How long a first message waits for the memory text before it goes without it. */
-    fun waitMs(): Long = if (AuthPreferences.isRemoteEndpoint()) 3_000L else 1_500L
+    fun waitMs(): Long = if (AuthPreferences.isRemoteEndpoint()) 800L else 500L
 
     /** The memory text for a chat's first message, or null (memory empty, bridge too old, slow or unreachable). */
     suspend fun contextFor(agent: AgentKind, workspaceUri: String?, typed: String): String? =
