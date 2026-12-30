@@ -1942,8 +1942,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             _isNetworkConnectedState.value = isNetworkConnected()
         }
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-            val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            // Do not require NET_CAPABILITY_VALIDATED strictly: slow/high-latency networks often lose validation briefly
+            val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             _isNetworkConnectedState.value = hasInternet
         }
     }
@@ -1953,8 +1953,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val net = cm?.activeNetwork ?: return false
             val caps = cm.getNetworkCapabilities(net) ?: return false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } catch (e: Exception) {
             android.util.Log.e("ChatViewModel", "Error checking network connectivity: ${e.message}", e)
             false

@@ -35,7 +35,7 @@ object LanguageUpdateCheck {
      * reopening the app never checked again (and a check made before the new list was on GitHub was never redone).
      * This also keeps a rotation or a quick return to the app from checking again.
      */
-    private const val MIN_INTERVAL_MS = 30 * 60_000L
+    private const val MIN_INTERVAL_MS = 6 * 60 * 60_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var checking = false

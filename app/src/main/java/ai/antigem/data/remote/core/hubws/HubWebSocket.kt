@@ -48,7 +48,7 @@ internal class HubWebSocket(hubHttpUrl: String, private val client: OkHttpClient
     companion object {
         private const val TAG = "HubWebSocket"
         const val MAX_FRAME_BYTES = 15L * 1024 * 1024
-        private const val DIAL_TIMEOUT_MS = 10_000L
+        private const val DIAL_TIMEOUT_MS = 25_000L
         private const val MAX_BACKOFF_MS = 5_000L
 
         /** The hub's JSON error code ("unauthenticated", "invalid_argument", …), or else its HTTP status. */

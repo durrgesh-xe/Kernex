@@ -158,7 +158,7 @@ class AgyProjectService {
     suspend fun fetchGlobalUserSettings(hubUrl: String = AuthPreferences.currentHubUrl): Result<GlobalUserSettings> =
         withContext(Dispatchers.IO) {
             try {
-                val update = withTimeoutOrNull(5000L) {
+                val update = withTimeoutOrNull(20000L) {
                     AgyLanguageService.JetboxSubscribeToState()
                         .asFlowSafely(JetboxSubscribeToStateRequest())
                         .firstOrNull()
@@ -243,7 +243,7 @@ class AgyProjectService {
     suspend fun fetchAllProjects(hubUrl: String = AuthPreferences.currentHubUrl): Result<List<ProjectItem>> =
         withContext(Dispatchers.IO) {
             try {
-                val update = withTimeoutOrNull(5000L) {
+                val update = withTimeoutOrNull(20000L) {
                     AgyLanguageService.ProjectUpdatesStream()
                         .asFlowSafely(ProjectUpdatesStreamRequest())
                         .firstOrNull()

@@ -227,29 +227,56 @@ fun BrowserScreen(
         }
     }
 
-    // Manage WebViews pause/resume
-    LaunchedEffect(isVisible, activeTabId, tabs.size) {
+    // Manage WebViews pause/resume: only the active visible tab (or tabs with active AI/background tasks) stays resumed
+    LaunchedEffect(isVisible, activeTabId, isHomePage, tabs.size) {
+        var keepTimers = false
         tabs.forEach { tab ->
             val wv = tab.webView ?: return@forEach
-            wv.onResume()
+            val keepActive = (tab.id == activeTabId && isVisible && !isHomePage) ||
+                tab.isBackgroundActive || tab.aiBusy || tab.agentLocked
+            if (keepActive) {
+                keepTimers = true
+                wv.onResume()
+            } else {
+                wv.onPause()
+            }
         }
         val anyWebView = tabs.firstNotNullOfOrNull { it.webView }
-        anyWebView?.resumeTimers()
+        if (keepTimers) anyWebView?.resumeTimers() else anyWebView?.pauseTimers()
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, isVisible, activeTabId) {
+    DisposableEffect(lifecycleOwner, isVisible, activeTabId, isHomePage) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
+                    var keepTimers = false
                     tabs.forEach { tab ->
-                        tab.webView?.onResume()
+                        val wv = tab.webView ?: return@forEach
+                        val keepActive = (tab.id == activeTabId && isVisible && !isHomePage) ||
+                            tab.isBackgroundActive || tab.aiBusy || tab.agentLocked
+                        if (keepActive) {
+                            keepTimers = true
+                            wv.onResume()
+                        } else {
+                            wv.onPause()
+                        }
                     }
-                    tabs.firstNotNullOfOrNull { it.webView }?.resumeTimers()
+                    if (keepTimers) tabs.firstNotNullOfOrNull { it.webView }?.resumeTimers()
                 }
                 Lifecycle.Event.ON_STOP -> {
                     // A temporary unlock of an AI-locked tab ends when the app goes to the background
-                    tabs.forEach { it.userUnlocked = false }
+                    var keepTimers = false
+                    tabs.forEach { tab ->
+                        tab.userUnlocked = false
+                        val keepActive = tab.isBackgroundActive || tab.aiBusy || tab.agentLocked
+                        if (keepActive) {
+                            keepTimers = true
+                        } else {
+                            tab.webView?.onPause()
+                        }
+                    }
+                    if (!keepTimers) tabs.firstNotNullOfOrNull { it.webView }?.pauseTimers()
                 }
                 else -> {}
             }
@@ -727,7 +754,7 @@ fun BrowserScreen(
 
                                 if (isActive && isVisible && !isHomePage) {
                                     wv.onResume()
-                                } else if (!tab.isBackgroundActive) {
+                                } else if (!tab.isBackgroundActive && !tab.aiBusy && !tab.agentLocked) {
                                     wv.onPause()
                                 }
                             },

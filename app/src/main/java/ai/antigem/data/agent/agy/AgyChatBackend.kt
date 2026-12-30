@@ -1501,9 +1501,10 @@ class AgyChatBackend(
                                 val summaryConv = _conversations.value.find { it.id == conversationId }
                                 val summaryIdle = summaryConv != null && !summaryConv.isRunning
                                 val silentMs = now - lastFrameAtMs.get()
-                                if (optimisticActive && silentMs >= 4_000L) {
+                                // Tolerate slow / high-latency connections before tearing down and rehydrating the stream
+                                if (optimisticActive && silentMs >= 20_000L) {
                                     if (optimisticWaitingSinceMs == 0L) optimisticWaitingSinceMs = now
-                                    if (now - optimisticWaitingSinceMs >= 4_000L && now - lastRehydrateAtMs >= 8_000L) {
+                                    if (now - optimisticWaitingSinceMs >= 15_000L && now - lastRehydrateAtMs >= 30_000L) {
                                         Log.w("CHAT_OPEN_DEBUG", "🔄 [ChatViewModel Stream Watchdog] Optimistic send awaiting frames for ${now - optimisticWaitingSinceMs}ms (silent=${silentMs}ms, convId=$conversationId); rehydrating")
                                         lastRehydrateAtMs = now
                                         rehydrateRequested = true
@@ -1513,9 +1514,9 @@ class AgyChatBackend(
                                 } else {
                                     optimisticWaitingSinceMs = 0L
                                 }
-                                if (streamRunning && !optimisticActive && summaryIdle && silentMs >= 5_000L) {
+                                if (streamRunning && !optimisticActive && summaryIdle && silentMs >= 20_000L) {
                                     if (mismatchSinceMs == 0L) mismatchSinceMs = now
-                                    if (now - mismatchSinceMs >= 4_000L && now - lastRehydrateAtMs >= 10_000L) {
+                                    if (now - mismatchSinceMs >= 10_000L && now - lastRehydrateAtMs >= 30_000L) {
                                         Log.w("CHAT_OPEN_DEBUG", "🔄 [ChatViewModel Stream Watchdog] Stream RUNNING while summary IDLE and silent for ${silentMs}ms (convId=$conversationId); rehydrating")
                                         lastRehydrateAtMs = now
                                         rehydrateRequested = true
@@ -1978,7 +1979,7 @@ class AgyChatBackend(
                             mimeType = resolvedMime,
                             base64Data = b64,
                             description = att.name,
-                            thumbnailBase64 = if (att.isImage) b64 else "",
+                            thumbnailBase64 = if (att.isImage) makeCompactThumbnailBase64(b64) else "",
                             hubUrl = hubUrl
                         )
                         if (saveRes.isSuccess) {
@@ -1991,14 +1992,16 @@ class AgyChatBackend(
 
                 val isImageOrAudio = resolvedMime.startsWith("image/") || resolvedMime.startsWith("audio/")
                 if (!b64.isNullOrBlank() || hostPath.isNotBlank()) {
+                    val hasSavedUri = hostPath.isNotBlank()
                     mediaList.add(
                         ai.antigem.data.remote.AgyHubClient.AgyMediaItem(
                             mimeType = resolvedMime,
-                            base64 = if (isImageOrAudio) (b64 ?: "") else "",
+                            // Avoid duplicating full base64 bytes when the artifact URI is already stored on the hub
+                            base64 = if (isImageOrAudio && !hasSavedUri) (b64 ?: "") else "",
                             durationSeconds = att.durationSeconds,
                             description = att.name.ifBlank { if (att.isAudio) "Voice note" else if (att.isImage) "Image" else "Attachment" },
-                            uri = if (hostPath.isNotBlank()) hostPath else null,
-                            thumbnail = if (att.isImage) b64 else null
+                            uri = if (hasSavedUri) hostPath else null,
+                            thumbnail = null
                         )
                     )
                 }
@@ -2484,6 +2487,28 @@ class AgyChatBackend(
                     clientMessageId = clientMessageId,
                     cloud = conv.isCloud
                 )
+
+                // Retry transient slow-network / timeout failures safely using the same clientMessageId
+                var transientRetries = 0
+                while (sendRes.isFailure && transientRetries < 2 && isTransientNetworkFailure(sendRes.exceptionOrNull()?.message)) {
+                    transientRetries++
+                    val retryWaitMs = transientRetries * 1500L
+                    Log.w("ChatViewModel", "sendUserPrompt transient failure (retry $transientRetries/2 in ${retryWaitMs}ms): ${sendRes.exceptionOrNull()?.message}")
+                    delay(retryWaitMs)
+                    sendRes = agyHubClient.sendUserPrompt(
+                        cascadeId = conv.id,
+                        text = promptBody,
+                        leadingItems = commandItems,
+                        modelEnum = modelEnum,
+                        thinkingBudget = thinkingBudget,
+                        autoExecutionPolicy = currentAutoExecPolicy,
+                        media = mediaItems,
+                        hubUrl = hubUrl,
+                        deliveryStrategy = deliveryStrategy,
+                        clientMessageId = clientMessageId,
+                        cloud = conv.isCloud
+                    )
+                }
 
                 if (sendRes.isFailure) {
                     val err = sendRes.exceptionOrNull()?.message ?: L.agent.agyChatBackend.failedToSendMessage
@@ -3161,6 +3186,41 @@ class AgyChatBackend(
         // the singleton must not keep this backend (and its ViewModel) alive
         ai.antigem.data.remote.AgyAccounts.replyRunning = { false }
     }
+
+    private fun isTransientNetworkFailure(rawMessage: String?): Boolean {
+        val m = rawMessage?.lowercase().orEmpty()
+        if (m.isBlank()) return false
+        return m.contains("timeout") ||
+            m.contains("timed out") ||
+            m.contains("unavailable") ||
+            m.contains("deadline_exceeded") ||
+            m.contains("connection reset") ||
+            m.contains("broken pipe") ||
+            m.contains("unexpected eof") ||
+            m.contains("failed to connect") ||
+            m.contains("socket") ||
+            m.contains("stream was reset")
+    }
+
+    private fun makeCompactThumbnailBase64(b64: String, maxEdgePx: Int = 240): String = runCatching {
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+        while (maxSide / sample > maxEdgePx * 2) sample *= 2
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return ""
+        val scale = (maxEdgePx.toFloat() / maxOf(bmp.width, bmp.height).coerceAtLeast(1)).coerceAtMost(1f)
+        val tw = (bmp.width * scale).toInt().coerceAtLeast(1)
+        val th = (bmp.height * scale).toInt().coerceAtLeast(1)
+        val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, tw, th, true) else bmp
+        val out = java.io.ByteArrayOutputStream()
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 55, out)
+        if (scaled !== bmp) scaled.recycle()
+        bmp.recycle()
+        android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    }.getOrDefault("")
 }
 
 /** How many of the newest images of an Antigravity chat are fetched ahead of time (see prefetchChatImages). */

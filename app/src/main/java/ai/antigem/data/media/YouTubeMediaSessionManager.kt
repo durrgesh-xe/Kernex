@@ -698,7 +698,7 @@ object YouTubeMediaSessionManager {
                 val loader = context.imageLoader
                 val request = ImageRequest.Builder(context)
                     .data(url)
-                    .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+                    .diskCachePolicy(coil.request.CachePolicy.ENABLED)
                     .allowHardware(false)
                     .build()
                 val result = loader.execute(request)

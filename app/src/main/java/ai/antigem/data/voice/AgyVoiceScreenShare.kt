@@ -45,8 +45,9 @@ import java.util.UUID
  */
 object AgyVoiceScreenShare {
     private const val TAG = "AgyVoiceScreenShare"
-    private const val MIN_AUTO_INTERVAL_MS = 4500L
-    private const val MAX_EDGE_PX = 1080
+    private const val MIN_AUTO_INTERVAL_MS = 6000L
+    private const val MAX_EDGE_PX = 720
+    private const val THUMB_EDGE_PX = 240
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -228,7 +229,7 @@ object AgyVoiceScreenShare {
                 // Allow a brief frame settle when triggered from button tap
                 delay(180)
                 val captured = grabCurrentJpeg() ?: return@launch
-                val (jpegBytes, hash) = captured
+                val (jpegBytes, thumbBytes, hash) = captured
                 if (!forceIfUnchanged && hash == lastFrameHash && SystemClock.elapsedRealtime() - lastAutoCaptureElapsed < 15_000L) {
                     return@launch
                 }
@@ -238,19 +239,21 @@ object AgyVoiceScreenShare {
                 lastFrameHash = hash
 
                 val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+                val thumbB64 = Base64.encodeToString(thumbBytes, Base64.NO_WRAP)
                 val hub = AgyHubClient()
                 val hubUrl = AuthPreferences.currentHubUrl
                 val saveRes = hub.saveMediaAsArtifact(
                     mimeType = "image/jpeg",
                     base64Data = b64,
                     description = "Shared phone screen during voice call",
-                    thumbnailBase64 = b64,
+                    thumbnailBase64 = thumbB64,
                     hubUrl = hubUrl
                 )
-                val uri = saveRes.getOrNull()
+                val uri = saveRes.getOrNull()?.takeIf { it.isNotBlank() }
+                // Avoid sending the full base64 payload a second time when the hub already saved the artifact URI
                 val media = AgyHubClient.AgyMediaItem(
                     mimeType = "image/jpeg",
-                    base64 = b64,
+                    base64 = if (uri != null) "" else b64,
                     description = "Shared phone screen",
                     uri = uri
                 )
@@ -292,7 +295,7 @@ object AgyVoiceScreenShare {
         }
     }
 
-    private fun grabCurrentJpeg(): Pair<ByteArray, Int>? {
+    private fun grabCurrentJpeg(): Triple<ByteArray, ByteArray, Int>? {
         val reader = imageReader ?: return null
         var img: Image? = null
         return try {
@@ -316,10 +319,18 @@ object AgyVoiceScreenShare {
                 rawBitmap
             }
             val out = ByteArrayOutputStream()
-            cropped.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            cropped.compress(Bitmap.CompressFormat.JPEG, 70, out)
+            val maxDim = maxOf(cropped.width, cropped.height).coerceAtLeast(1)
+            val thumbScale = if (maxDim > THUMB_EDGE_PX) THUMB_EDGE_PX.toFloat() / maxDim else 1f
+            val tw = (cropped.width * thumbScale).toInt().coerceAtLeast(1)
+            val th = (cropped.height * thumbScale).toInt().coerceAtLeast(1)
+            val thumbBmp = Bitmap.createScaledBitmap(cropped, tw, th, true)
+            val thumbOut = ByteArrayOutputStream()
+            thumbBmp.compress(Bitmap.CompressFormat.JPEG, 55, thumbOut)
+            if (thumbBmp !== cropped) thumbBmp.recycle()
             val hash = samplePixelHash(cropped)
             cropped.recycle()
-            out.toByteArray() to hash
+            Triple(out.toByteArray(), thumbOut.toByteArray(), hash)
         } catch (e: Exception) {
             Log.w(TAG, "grabCurrentJpeg failed: ${e.message}")
             null

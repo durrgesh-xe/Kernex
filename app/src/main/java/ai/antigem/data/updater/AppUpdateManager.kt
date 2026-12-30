@@ -21,11 +21,15 @@ import ai.antigem.i18n.L
 
 private const val TAG = "AppUpdateManager"
 private const val GITHUB_REPO = "durrgesh-xe/Kernex"
-private const val RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=10"
+private const val RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=5"
 private const val DEFAULT_VERSION_URL = "https://raw.githubusercontent.com/$GITHUB_REPO/main/version.json"
 
 // the updater's prefs (UpdateCheckWorker keeps its "last notified" version there too)
 private const val UPDATE_PREFS = "app_update_prefs"
+private const val KEY_LAST_AUTO_CHECK_MS = "last_auto_check_ms"
+private const val KEY_RELEASES_ETAG = "releases_etag"
+private const val KEY_RELEASES_CACHE_JSON = "releases_cache_json"
+private const val AUTO_CHECK_COOLDOWN_MS = 6L * 60 * 60 * 1000L
 // the version_code beta updates were turned on at (on a beta build: the beta's own, kept up to date by offNoticeDue)
 private const val KEY_BETA_ON_AT = "beta_updates_on_at"
 // the version_code whose "beta updates turned off" notice was shown
@@ -100,8 +104,10 @@ sealed class DownloadState {
 class AppUpdateManager(private val context: Context) {
 
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     /**
@@ -115,15 +121,32 @@ class AppUpdateManager(private val context: Context) {
     ): Result<AppUpdateInfo?> = withContext(Dispatchers.IO) {
         if (BuildConfig.DEBUG || versionJsonUrl.isBlank()) return@withContext Result.success(null)
         try {
-            val apiReq = Request.Builder()
+            val prefs = context.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val lastCheck = prefs.getLong(KEY_LAST_AUTO_CHECK_MS, 0L)
+            val cachedJson = prefs.getString(KEY_RELEASES_CACHE_JSON, null)
+            val savedEtag = prefs.getString(KEY_RELEASES_ETAG, null)
+
+            // Skip network call for automatic checks within the cooldown window and reuse cached metadata
+            if (!forceCheck && cachedJson != null && lastCheck > 0L && now - lastCheck < AUTO_CHECK_COOLDOWN_MS) {
+                val cachedCandidate = runCatching { pickLatestRelease(JSONArray(cachedJson)) }.getOrNull()
+                return@withContext Result.success(toUpdateInfoIfNewer(cachedCandidate))
+            }
+
+            val reqBuilder = Request.Builder()
                 .url(RELEASES_API_URL)
                 .header("User-Agent", "Kernex-Updater/${BuildConfig.VERSION_NAME}")
                 .header("Accept", "application/vnd.github+json")
-                .header("Cache-Control", "no-cache")
-                .build()
+            if (!savedEtag.isNullOrBlank() && !cachedJson.isNullOrBlank()) {
+                reqBuilder.header("If-None-Match", savedEtag)
+            }
+            val apiReq = reqBuilder.build()
 
             val candidate = httpClient.newCall(apiReq).execute().use { resp ->
-                if (!resp.isSuccessful) {
+                if (resp.code == 304 && !cachedJson.isNullOrBlank()) {
+                    prefs.edit().putLong(KEY_LAST_AUTO_CHECK_MS, now).apply()
+                    pickLatestRelease(JSONArray(cachedJson))
+                } else if (!resp.isSuccessful) {
                     val msg = when (resp.code) {
                         404 -> L.updater.appUpdateManager.versionJsonNotFoundOnGithub
                         403 -> L.updater.appUpdateManager.githubRateLimitExceededOrAccess
@@ -131,30 +154,41 @@ class AppUpdateManager(private val context: Context) {
                     }
                     // Fallback cleanly to legacy version.json check on rate-limit / 404
                     return@withContext checkLegacyVersionJson(versionJsonUrl, msg)
+                } else {
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@withContext Result.success(null)
+                    val etag = resp.header("ETag")
+                    prefs.edit()
+                        .putLong(KEY_LAST_AUTO_CHECK_MS, now)
+                        .putString(KEY_RELEASES_CACHE_JSON, body)
+                        .apply {
+                            if (!etag.isNullOrBlank()) putString(KEY_RELEASES_ETAG, etag)
+                        }
+                        .apply()
+                    pickLatestRelease(JSONArray(body))
                 }
-                val body = resp.body?.string().orEmpty()
-                if (body.isBlank()) return@withContext Result.success(null)
-                pickLatestRelease(JSONArray(body))
             }
 
-            if (candidate != null && candidate.buildNumber > BuildConfig.VERSION_CODE) {
-                Result.success(
-                    AppUpdateInfo(
-                        versionCode = candidate.buildNumber,
-                        versionName = candidate.versionName,
-                        currentVersionCode = BuildConfig.VERSION_CODE,
-                        currentVersionName = BuildConfig.VERSION_NAME,
-                        downloadUrl = candidate.apkUrl,
-                        changelog = candidate.changelog,
-                        isCritical = false
-                    )
-                )
-            } else {
-                Result.success(null)
-            }
+            Result.success(toUpdateInfoIfNewer(candidate))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to check for updates: ${e.message}", e)
             Result.failure(e)
+        }
+    }
+
+    private fun toUpdateInfoIfNewer(candidate: CandidateRelease?): AppUpdateInfo? {
+        return if (candidate != null && candidate.buildNumber > BuildConfig.VERSION_CODE) {
+            AppUpdateInfo(
+                versionCode = candidate.buildNumber,
+                versionName = candidate.versionName,
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                downloadUrl = candidate.apkUrl,
+                changelog = candidate.changelog,
+                isCritical = false
+            )
+        } else {
+            null
         }
     }
 

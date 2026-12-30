@@ -550,6 +550,7 @@ func mostCommon(vals []int64) int64 {
 }
 
 func (m *Manager) catalogCachePath() string { return filepath.Join(m.dataDir(), "models_catalog.json") }
+func (m *Manager) catalogETagPath() string  { return filepath.Join(m.dataDir(), "models_catalog.etag") }
 
 // openCodeCatalogPaths: where OpenCode keeps its own copy of the catalog ($XDG_CACHE_HOME/opencode/models.json).
 func (m *Manager) openCodeCatalogPaths() []string {
@@ -590,10 +591,25 @@ func (m *Manager) loadCatalog(ctx context.Context) *modelCatalog {
 	if cat := fromDisk(true); cat != nil {
 		return keep(cat)
 	}
-	if data := downloadCatalog(ctx); data != nil {
+	savedETag := ""
+	if _, err := os.Stat(m.catalogCachePath()); err == nil {
+		if b, err := os.ReadFile(m.catalogETagPath()); err == nil {
+			savedETag = strings.TrimSpace(string(b))
+		}
+	}
+	if data, newETag, notModified := downloadCatalogConditional(ctx, savedETag); notModified {
+		now := time.Now()
+		_ = os.Chtimes(m.catalogCachePath(), now, now)
+		if cat := fromDisk(false); cat != nil {
+			return keep(cat)
+		}
+	} else if data != nil {
 		if cat := parseCatalog(data); cat != nil {
 			_ = os.MkdirAll(m.dataDir(), 0700)
 			_ = os.WriteFile(m.catalogCachePath(), data, 0600)
+			if newETag != "" {
+				_ = os.WriteFile(m.catalogETagPath(), []byte(newETag), 0600)
+			}
 			return keep(cat)
 		}
 	}
@@ -629,23 +645,34 @@ func (m *Manager) cachedCatalog() *modelCatalog {
 }
 
 func downloadCatalog(ctx context.Context) []byte {
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	data, _, _ := downloadCatalogConditional(ctx, "")
+	return data
+}
+
+func downloadCatalogConditional(ctx context.Context, etag string) ([]byte, string, bool) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, catalogURL, nil)
 	if err != nil {
-		return nil
+		return nil, "", false
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil
+		return nil, "", false
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return nil, etag, true
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil
+		return nil, "", false
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
-		return nil
+		return nil, "", false
 	}
-	return data
+	return data, strings.TrimSpace(resp.Header.Get("ETag")), false
 }

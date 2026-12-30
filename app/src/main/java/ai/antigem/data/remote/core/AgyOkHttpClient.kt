@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
  */
 object AgyOkHttpClient {
     // how long a request waits for the hub's CSRF token when the hub is starting / just came up
-    private const val CSRF_WAIT_MS = 10_000L
+    private const val CSRF_WAIT_MS = 20_000L
 
     val client: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {
@@ -36,10 +36,10 @@ object AgyOkHttpClient {
                 else listOf(okhttp3.Protocol.H2_PRIOR_KNOWLEDGE)
             )
             // keeps the long gRPC streams alive across NATs, proxies, localhost sockets and mobile networks
-            .pingInterval(if (hubIsRemote) 25 else 20, TimeUnit.SECONDS)
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .pingInterval(if (hubIsRemote) 30 else 20, TimeUnit.SECONDS)
+            .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS) // Indefinite read timeout for streaming
-            .writeTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
 
         if (ai.antigem.data.remote.inspector.NetworkInspectorManager.isEnabled) {

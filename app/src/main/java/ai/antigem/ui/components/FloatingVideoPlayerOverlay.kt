@@ -47,7 +47,7 @@ fun FloatingVideoPlayerOverlay(
     val thumbnailRequest = remember(context, activeState.thumbnailUrl) {
         coil.request.ImageRequest.Builder(context)
             .data(activeState.thumbnailUrl)
-            .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
             .build()
     }
 

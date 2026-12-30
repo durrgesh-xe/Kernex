@@ -376,13 +376,13 @@ class MainActivity : ComponentActivity() {
                 appUpdateCheckDone = true
             }
 
-            // Re-check for newer Kernex builds when returning to the app after >2 minutes in background
+            // Re-check for newer Kernex builds when returning to the app after >6 hours in background
             var lastForegroundUpdateCheckMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
             val foregroundUpdateScope = rememberCoroutineScope()
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
                 ai.antigem.i18n.LanguageUpdateCheck.start(this@MainActivity)
                 val nowMs = System.currentTimeMillis()
-                if (pendingUpdateInfo == null && nowMs - lastForegroundUpdateCheckMs >= 120_000L) {
+                if (pendingUpdateInfo == null && nowMs - lastForegroundUpdateCheckMs >= 6L * 60 * 60 * 1000L) {
                     lastForegroundUpdateCheckMs = nowMs
                     foregroundUpdateScope.launch {
                         updateManager.checkForUpdates().onSuccess { info ->

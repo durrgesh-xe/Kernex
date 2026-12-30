@@ -1997,7 +1997,7 @@ fun YouTubeVideoView(
         ImageRequest.Builder(context)
             .data(thumbnailUrl)
             .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-            .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
             .crossfade(false)
             .build()
     }

@@ -136,7 +136,7 @@ class BrowserTabSession(
     var canGoForward by mutableStateOf(false)
     var scrollY by mutableStateOf(0)
     var webView: WebView? = null
-    var isBackgroundActive by mutableStateOf(true)
+    var isBackgroundActive by mutableStateOf(false)
     var lastError by mutableStateOf<BrowserNetworkError?>(null)
     var isStalled by mutableStateOf(false)
     var isDevToolsEnabled by mutableStateOf(false)
@@ -195,7 +195,7 @@ class BrowserTabSession(
         }
     }
 
-    fun startLoadingWatchdog(handler: Handler, timeoutMs: Long = 15000L) {
+    fun startLoadingWatchdog(handler: Handler, timeoutMs: Long = 45000L) {
         cancelLoadingWatchdog(handler)
         isStalled = false
         val r = Runnable {
@@ -300,7 +300,7 @@ class BrowserSessionManager private constructor() {
         val instance: BrowserSessionManager by lazy { BrowserSessionManager() }
 
         private const val MAX_LOGS_PER_QUERY = 150
-        private const val DEFAULT_TIMEOUT_MS = 15000L
+        private const val DEFAULT_TIMEOUT_MS = 45000L
 
         /**
          * Injects script to spoof Desktop screen width/height, platform, client hints, and desktop viewport meta tag.

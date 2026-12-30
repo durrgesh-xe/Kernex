@@ -141,13 +141,14 @@ object AgyVoiceCall {
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder().proxySelector(ai.antigem.data.remote.core.LocalDirectProxySelector)
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .pingInterval(20, TimeUnit.SECONDS)
+            .writeTimeout(45, TimeUnit.SECONDS)
+            .pingInterval(25, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
     }
-    private val healthClient: OkHttpClient by lazy { client.newBuilder().callTimeout(6, TimeUnit.SECONDS).build() }
+    private val healthClient: OkHttpClient by lazy { client.newBuilder().callTimeout(18, TimeUnit.SECONDS).build() }
 
     // ------------------------------------------------------------------------------------------------ public API
 

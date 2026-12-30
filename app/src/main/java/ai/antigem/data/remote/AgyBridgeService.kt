@@ -142,10 +142,10 @@ class AgyBridgeService(
     // Fast-failing client for health/status checks: 500ms on this phone, a network-grade budget for a remote server
     // (a TLS handshake over mobile data cannot finish in 500ms and would make a healthy server look offline)
     val fastClient: OkHttpClient = OkHttpClient.Builder().proxySelector(ai.antigem.data.remote.core.LocalDirectProxySelector)
-        .connectTimeout(if (AuthPreferences.isRemoteEndpoint()) 8000 else 500, TimeUnit.MILLISECONDS)
-        .readTimeout(if (AuthPreferences.isRemoteEndpoint()) 10000 else 1000, TimeUnit.MILLISECONDS)
-        .writeTimeout(if (AuthPreferences.isRemoteEndpoint()) 10000 else 1000, TimeUnit.MILLISECONDS)
-        .retryOnConnectionFailure(false)
+        .connectTimeout(if (AuthPreferences.isRemoteEndpoint()) 20000 else 500, TimeUnit.MILLISECONDS)
+        .readTimeout(if (AuthPreferences.isRemoteEndpoint()) 30000 else 1000, TimeUnit.MILLISECONDS)
+        .writeTimeout(if (AuthPreferences.isRemoteEndpoint()) 30000 else 1000, TimeUnit.MILLISECONDS)
+        .retryOnConnectionFailure(AuthPreferences.isRemoteEndpoint())
         .addInterceptor { chain ->
             val b = chain.request().newBuilder()
                 .header(AuthPreferences.currentFramedHeader, "true")
@@ -162,11 +162,11 @@ class AgyBridgeService(
     // Dedicated WebSocket client for live bridge monitoring with 1s connect timeout and 1s heartbeat ping
     // (remote: 10s connect and a 15s heartbeat, so mobile-network hiccups reconnect instead of flapping Offline)
     val wsClient: OkHttpClient = OkHttpClient.Builder().proxySelector(ai.antigem.data.remote.core.LocalDirectProxySelector)
-        .connectTimeout(if (AuthPreferences.isRemoteEndpoint()) 10000 else 1000, TimeUnit.MILLISECONDS)
+        .connectTimeout(if (AuthPreferences.isRemoteEndpoint()) 25000 else 1000, TimeUnit.MILLISECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
-        .writeTimeout(if (AuthPreferences.isRemoteEndpoint()) 10 else 3, TimeUnit.SECONDS)
-        .pingInterval(if (AuthPreferences.isRemoteEndpoint()) 15 else 1, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false)
+        .writeTimeout(if (AuthPreferences.isRemoteEndpoint()) 30 else 3, TimeUnit.SECONDS)
+        .pingInterval(if (AuthPreferences.isRemoteEndpoint()) 25 else 1, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(AuthPreferences.isRemoteEndpoint())
         .addInterceptor { chain ->
             val b = chain.request().newBuilder()
                 .header(AuthPreferences.currentFramedHeader, "true")
